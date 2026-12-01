@@ -676,4 +676,7 @@ export default {
   "Elite": "Elite",
   "Offer {letter} Elite": "Oferta {letter} Elite",
   "Active bounty Elite": "Bounty ativa Elite",
+  // Winter Update 2026: level requirements (views.js)
+  "{difficulty} needs level {level}": "{difficulty} exige nível {level}",
+  "{difficulty} (needs level {level})": "{difficulty} (exige nível {level})",
 };

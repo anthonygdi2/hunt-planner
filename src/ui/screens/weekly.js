@@ -21,6 +21,7 @@ export function render(view, ui, on) {
     h("div", { class: "hp-grid2" },
       selectField({ id: "wk-diff", label: t("Difficulty"), value: view.difficulty, options: view.difficulties, onPick: on.difficulty }),
       selectField({ id: "wk-slots", label: t("Kill tasks per week"), value: view.slots, options: view.slotOptions, onPick: (x) => on.slots(Number(x)) })),
+    view.diffNote ? h("p", { id: "wk-diff-note", class: "hp-p hp-caption warn" }, view.diffNote) : null,
     h("p", { class: "hp-p hp-caption" }, t("{done} of {slots} done", { done: view.doneCount, slots: view.slots }) + " · " + view.reward),
     view.diffHint ? h("details", { id: "wk-diff-hint", class: "hp-card hp-compare" }, h("summary", null, h("b", null, view.diffHint.summary)),
       h("p", { class: "hp-p hp-small" }, view.diffHint.why),

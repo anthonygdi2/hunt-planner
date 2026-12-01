@@ -17,7 +17,7 @@ import { spotMinLevel } from "../core/spots.js";
 import { parseSession, sessionProblems } from "../core/session.js";
 import { weekKey, serverDay, weeklyDifficulties } from "../core/weekly.js";
 import { markAge, markActive } from "../core/occupancy.js";
-import { isChallengingMaster } from "../core/rewards.js";
+import { isChallengingMaster, difficultyLock } from "../core/rewards.js";
 import { loggedOdds } from "../core/reroll.js";
 import { preferredCheck } from "../core/slots.js";
 import { t, _, translator, locale } from "./lang.js";
@@ -71,7 +71,12 @@ export function goalMixView(goal) {
 
 // The Bounty chip and its editor. b: the model's bounty(); catalog: makeCatalog(...).
 const DIFF_LABELS = [["master", _("Master")], ["expert", _("Expert")], ["adept", _("Adept")], ["beginner", _("Beginner")]];
-const diffOptions = () => DIFF_LABELS.map(([value, label]) => ({ value, label: t(label) }));
+// level: the character's; a difficulty it doesn't reach (core difficultyLock) is disabled, with the reason.
+const lockReason = (diff, level) => { const need = difficultyLock(diff, level); return need ? t("{difficulty} needs level {level}", { difficulty: t(DIFF_NAME[diff]), level: need }) : ""; };
+const diffOptions = (level) => DIFF_LABELS.map(([value, label]) => {
+  const need = difficultyLock(value, level);
+  return { value, label: need ? t("{difficulty} (needs level {level})", { difficulty: t(label), level: need }) : t(label), disabled: !!need, reason: lockReason(value, level) };
+});
 // A signed percentage: "+12%", "−40%".
 const signedPct = (g) => (g >= 0 ? "+" : "−") + Math.abs(Math.round(g * 100)) + "%";
 // The bounty difficulties compared (model.difficultyCompare()): a line saying what to do, and a row per difficulty with
@@ -147,7 +152,8 @@ export function bountyView(b, catalog, slots, cmp, odds) {
     chip: Object.assign({ label: t("Bounty"), warn: b.tokens === 0 }, chip), mode: active ? "active" : "offers", difficulty: b.difficulty, tokens: b.tokens,
     tokenCap: b.cap || TOKEN_CAP.base,
     tokensNote: b.assumed ? t("Assumed. Set what you have in game.") : b.tokens === 0 ? t("None left: the plan won’t suggest a reroll.") : "",
-    difficulties: diffOptions(),
+    difficulties: diffOptions(b.level),
+    diffNote: lockReason(b.difficulty, b.level),
     intro: active ? t("Your active bounty, as the game shows it.") : t("The three offers on your board."),
     advice: difficultyAdvice(cmp),
     lists: sl.preferred.length || sl.unwanted.length ? t("★ Preferred {preferred} of {max} · ⊘ Unwanted {unwanted} of {max}", { preferred: sl.preferred.length, unwanted: sl.unwanted.length, max: SLOTS.max })
@@ -335,7 +341,7 @@ export function weeklyView(w, rows, catalog, now, level) {
   return {
     intro: t("Week of {start} · new tasks {next}", { start: fmtDay(start), next: fmtDay(next) }),
     stale: !w.current, staleText: t("A new week has started."),
-    difficulty: w.difficulty, difficulties: diffOptions(), slots: w.slots,
+    difficulty: w.difficulty, difficulties: diffOptions(level), diffNote: lockReason(w.difficulty, level), slots: w.slots,
     slotOptions: [{ value: 6, label: "6" }, { value: 9, label: t("9 (with expansion)") }],
     any: { killsLeft: w.any && w.any.killsLeft != null ? w.any.killsLeft : "", done: !!(w.any && w.any.done) },
     rows: slots, doneCount: slots.filter((r) => r.done).length, reward: w.exp ? t("{exp} exp each", { exp: fmtBig(w.exp) }) : t("Set your level to see the reward."),
@@ -756,7 +762,8 @@ export function creaturesView(state, model, catalog, ui) {
   const unscored = items.filter((x) => !x.avoid && !x.tier).sort((a, b) => a.name.localeCompare(b.name));
   return {
     sub: (diff === "all" ? t("All tasks") : t("{difficulty} bounties", { difficulty: t(DIFF_NAME[diff]) })) + " · " + displayName(p),
-    difficulty: diff, difficulties: CREATURE_DIFFS.map((value) => ({ value, label: t(DIFF_NAME[value]) })), mode: ui.mode === "table" ? "table" : "tiers", query: ui.query || "",
+    difficulty: diff, difficulties: CREATURE_DIFFS.map((value) => ({ value, label: t(DIFF_NAME[value]), disabled: !!difficultyLock(value, p.level) })),
+    lockNote: CREATURE_DIFFS.map((x) => lockReason(x, p.level)).filter(Boolean).join(" · "), mode: ui.mode === "table" ? "table" : "tiers", query: ui.query || "",
     tiers, unscored, unscoredText: t.n(unscored.length, "{n} creature without numbers yet", "{n} creatures without numbers yet"),
     table: items.slice().sort(byScore),
     empty: items.length ? "" : q ? t("No creature matches “{query}”.", { query: String(ui.query).trim() }) : t("No creatures in this pool."),

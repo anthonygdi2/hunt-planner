@@ -55,7 +55,7 @@ export function makeModel(state, derived, now, opts) {
   // set are assumed (ASSUMED_TOKENS, with assumed: true), so the plan still weighs a reroll until the player sets theirs.
   const bounty = () => {
     const b = readBounty(plState, p, { known: (s) => !!catalog.bySlug[s], slugOf: (name) => { const c = catalog.byName[norm(name || "")]; return c ? c.slug : null; } });
-    return Object.assign(b, b.tokens == null ? { tokens: ASSUMED_TOKENS, assumed: true, cap: tokenCap() } : { tokens: Math.min(b.tokens, tokenCap()), assumed: false, cap: tokenCap() });
+    return Object.assign(b, b.tokens == null ? { tokens: ASSUMED_TOKENS, assumed: true, cap: tokenCap(), level: Number(p.level) || null } : { tokens: Math.min(b.tokens, tokenCap()), assumed: false, cap: tokenCap(), level: Number(p.level) || null });
   };
   // Reroll settings: tokens from the bounty; hours per day and the unknown-creature assumption from the profile.
   const rerollSettings = () => { const b = bounty(); return readReroll(Object.assign({}, p.reroll, { left: b.tokens }), tokenCap()); };

@@ -7,7 +7,7 @@ import { occKey, markAge } from "../core/occupancy.js";
 import { serverDay, weekKey } from "../core/weekly.js";
 import { norm, slugify, parseNum } from "../core/text.js";
 import { NUM_FIELDS } from "../core/numbers.js";
-import { isChallengingMaster, learnChallenging } from "../core/rewards.js";
+import { isChallengingMaster, learnChallenging, difficultyLock, bestAllowed } from "../core/rewards.js";
 import { makeCatalog } from "../core/catalog.js";
 import { PRESETS, readWeights } from "../core/score.js";
 import { boardSlotTags } from "../core/slots.js";
@@ -256,6 +256,9 @@ export function createApp({ data, prefs, now, browserLang }) {
       state.profiles = Object.assign({}, state.profiles, { [id]: body });
       state.order = state.order.concat([id]);
       actions.switchCharacter(id);
+      // First run asks no difficulty: a character below Master's level starts at the hardest one its level allows.
+      const best = bestAllowed(body.level);
+      if (best !== "master") { saveBounty({ difficulty: best }); saveWeekly({ difficulty: best }); }
       return id;
     },
     switchCharacter(id) {
@@ -353,7 +356,8 @@ export function createApp({ data, prefs, now, browserLang }) {
       changed();
     },
     // The bounty (planner state `bounty`; reroll tokens also kept in step in the profile's reroll.left for older builds).
-    setDifficulty(d) { if (TASK[d]) saveBounty({ difficulty: d }); },
+    // A difficulty the character's level doesn't allow (LEVEL_REQ) isn't saved.
+    setDifficulty(d) { if (TASK[d] && !difficultyLock(d, (profile() || {}).level)) saveBounty({ difficulty: d }); },
     setTokens(n) {
       n = Math.max(0, Math.min(model().tokenCap(), Math.floor(Number(n)) || 0));
       saveBounty({ tokens: n });
@@ -488,7 +492,7 @@ export function createApp({ data, prefs, now, browserLang }) {
     removePrey(i) { const prey = todayPrey(); prey.splice(i, 1); saveToday({ prey }); },
     setEvent(pct) { saveToday({ event: Math.max(0, Math.min(100, Number(pct) || 0)) }); },
     // Weekly kill tasks (profile weeklyTasks; the old weekly is left as it was).
-    setWeeklyDifficulty(d) { if (TASK[d]) saveWeekly({ difficulty: d }); },
+    setWeeklyDifficulty(d) { if (TASK[d] && !difficultyLock(d, (profile() || {}).level)) saveWeekly({ difficulty: d }); },
     setWeeklySlots(n) { if (WEEKLY_SLOTS.indexOf(n) !== -1) saveWeekly({ slots: n }); },
     setWeeklyTask(i, patch) {
       const tasks = weeklyNow().tasks.map((t) => Object.assign({}, t));

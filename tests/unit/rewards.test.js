@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { kindMult, defaultKills, isChallengingMaster, challengingRate, rewardPerKill, learnChallenging, taskReward, eliteBountyPoints } from "../../src/core/rewards.js";
+import { kindMult, defaultKills, isChallengingMaster, challengingRate, rewardPerKill, learnChallenging, taskReward, eliteBountyPoints, difficultyLock, bestAllowed } from "../../src/core/rewards.js";
 
 const hard = { slug: "cobra-assassin", cls: "H" };
 const gorerilla = { slug: "gorerilla", cls: "C" };
@@ -81,4 +81,12 @@ test("Winter Update 2026: Platinum and Elite rewards", () => {
   const at = "2026-12-01T18:00:00.000Z";
   const el = learnChallenging({}, gorerilla, { kills: 400, exp: 1627800 * 2, kind: "gold", elite: true, level: 700, at });
   assert.deepEqual(el.gorerilla, [{ kills: 400, exp: 1627800 * 2, kind: "gold", perKill: 1017.38, level: 700, at, elite: true }]);
+});
+
+test("level requirements: bounty difficulties need the weekly levels since the Winter Update 2026", () => {
+  assert.deepEqual(["beginner", "adept", "expert", "master"].map((d) => difficultyLock(d, 300)), [0, 0, 0, 400]);
+  assert.deepEqual(["beginner", "adept", "expert", "master"].map((d) => difficultyLock(d, 20)), [0, 30, 150, 400]);
+  assert.equal(difficultyLock("master", 400), 0, "exactly the level is enough");
+  assert.equal(difficultyLock("master", null), 0, "level unknown: nothing locked");
+  assert.deepEqual([null, 10, 30, 149, 150, 399, 400, 700].map(bestAllowed), ["master", "beginner", "adept", "adept", "expert", "expert", "master", "master"]);
 });

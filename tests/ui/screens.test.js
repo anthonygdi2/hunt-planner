@@ -311,6 +311,34 @@ test("plan: Platinum and Elite in the Bounty editor (Winter Update 2026)", async
   assert.deepEqual(s.calls.splice(0), [["active", { elite: false }]]);
 });
 
+test("level requirements: locked difficulties shown with the reason in the Bounty editor, Weekly and Creatures", async () => {
+  const { bountyView, weeklyView } = await import("../../src/app/views.js");
+  const { makeCatalog } = await import("../../src/core/catalog.js");
+  const plan = await import("../../src/ui/screens/plan.js");
+  const weekly = await import("../../src/ui/screens/weekly.js");
+  const catalog = makeCatalog([{ n: "Cobra Assassin", c: "H", m: 12 }, { n: "Rat", c: "E", m: 3 }]);
+  const blank = { slug: null, kills: null, kind: "normal", exp: null };
+  const goal = { chip: { label: "Goal", value: "Exp", set: true } };
+  // A level 120 character whose bounty is still on Master (stored before the update): kept, and the reason shown.
+  const v = bountyView({ difficulty: "master", tokens: 2, level: 120, mode: "offers", offers: [blank, blank, blank], active: null }, catalog);
+  assert.deepEqual(v.difficulties.map((d) => [d.value, d.disabled, d.label]),
+    [["master", true, "Master (needs level 400)"], ["expert", true, "Expert (needs level 150)"], ["adept", false, "Adept"], ["beginner", false, "Beginner"]]);
+  assert.equal(v.diffNote, "Master needs level 400");
+  const $ = mount(plan.render({ goal, bounty: v }, { open: "bounty" }, { toggle() {}, bounty: new Proxy({}, { get: () => () => {} }) }));
+  assert.deepEqual([...document.querySelectorAll("#bounty-diff option")].map((o) => o.disabled), [true, true, false, false]);
+  assert.equal($("#bounty-diff-note").textContent, "Master needs level 400");
+  assert.equal(bountyView({ difficulty: "adept", tokens: 2, level: 120, mode: "offers", offers: [blank, blank, blank], active: null }, catalog).diffNote, "", "an allowed difficulty: no note");
+  assert.ok(bountyView({ difficulty: "master", tokens: 2, mode: "offers", offers: [blank, blank, blank], active: null }, catalog).difficulties.every((d) => !d.disabled), "level unknown: all allowed");
+  // Weekly: the same levels.
+  const w = { weekStart: "2026-11-30", current: true, difficulty: "master", slots: 6, tasks: [], any: { killsLeft: null, done: false }, exp: null };
+  const wv = weeklyView(w, [], catalog, Date.parse("2026-12-01T12:00:00Z"), 120);
+  assert.deepEqual(wv.difficulties.map((d) => d.disabled), [true, true, false, false]);
+  assert.equal(wv.diffNote, "Master needs level 400");
+  mount(weekly.render(wv, { armed: false }, new Proxy({}, { get: () => () => {} })));
+  assert.deepEqual([...document.querySelectorAll("#wk-diff option")].map((o) => o.disabled), [true, true, false, false]);
+  assert.equal(document.querySelector("#wk-diff-note").textContent, "Master needs level 400");
+});
+
 test("plan: the bounty difficulties compared in the Bounty editor", async () => {
   const { bountyView, difficultyAdvice } = await import("../../src/app/views.js");
   const { makeCatalog } = await import("../../src/core/catalog.js");

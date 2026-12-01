@@ -225,6 +225,13 @@ The facts and open questions are in `docs/WINTER_2026_UPDATE.md`. Each slice wri
 - View models: `bountyView().kinds` lists Normal, Silver, Gold and Platinum; each offer and the active bounty get `elite`. The plan's Finish step names the Elite Bounty Points when the active task is Elite.
 - Not yet: the plan's values ignore `elite` until S5 and S6 (the Elite kill rate and the choice between normal and Elite come together, so an Elite offer is never valued at double exp without its slower kills).
 
+**S4 Level requirements**
+
+- Core (`core/rewards.js`): `difficultyLock(diff, level) → 0 | minLevel` (the level `LEVEL_REQ` asks for when the character is below it; 0 when allowed or the level is unknown) and `bestAllowed(level) → diff` (the hardest difficulty the level allows; Master when unknown).
+- State: none new. A stored difficulty above the character's level is kept and shown with its reason (a level-300 character whose bounty never had a difficulty still reads Master, so older data and the golden output don't move); nothing silently changes it.
+- Actions: `setDifficulty(d)` and `setWeeklyDifficulty(d)` refuse a difficulty the character's level doesn't allow. `addCharacter` saves the new character's bounty difficulty as `bestAllowed(level)` when that isn't Master (first run asks no difficulty, so this is where it's chosen).
+- View models: difficulty options (`bountyView().difficulties`, `weeklyView().difficulties`, `creaturesView().difficulties`) get `disabled` and `reason` ("Master needs level 400"), and the label says it; `bountyView().diffNote` / `weeklyView().diffNote` name the reason when the current difficulty is locked; Creatures shows one caption with the reasons. The weekly table's `locked` (core/weekly.js) uses the same `LEVEL_REQ`.
+
 ## Decisions
 
 Dated so later sessions know what's settled.

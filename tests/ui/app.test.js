@@ -475,6 +475,32 @@ test("Winter Update 2026: an Elite Platinum offer picked becomes an Elite active
   p.w.close();
 });
 
+test("level requirements: a level 120 character starts on Adept, and Master stays out of reach", async () => {
+  const p = load();
+  await until(() => p.$("#fr-go"), "first run");
+  await p.type("#fr-level", "120", "input");
+  await p.click("#fr-go");
+  await until(() => p.$("#hdr-char"), "the plan");
+  const planner = () => Object.entries(p.local()).filter(([k]) => /\/planner\/state$/.test(k)).map(([, v]) => v)[0] || {};
+  const profile = () => Object.entries(p.local()).filter(([k]) => /^profiles\/[^/]+$/.test(k)).map(([, v]) => v)[0];
+  await until(() => planner().bounty && planner().bounty.difficulty === "adept", "the bounty on Adept");
+  assert.equal(profile().weeklyTasks.difficulty, "adept", "the weekly in step");
+  await p.click("#chip-bounty");
+  await until(() => p.$("#bounty-diff"), "the Bounty editor");
+  assert.deepEqual([...p.d.querySelectorAll("#bounty-diff option")].map((o) => o.disabled), [true, true, false, false]);
+  assert.equal(p.$("#bounty-diff-note"), null, "Adept is allowed");
+  // Master can't be chosen, even by an action.
+  await p.type("#bounty-diff", "master");
+  await wait(30);
+  assert.equal(planner().bounty.difficulty, "adept");
+  await p.go("creatures");
+  await until(() => p.$("#cr-lock-note"), "the Creatures note");
+  assert.equal(p.$("#cr-lock-note").textContent, "Master needs level 400 · Expert needs level 150");
+  assert.deepEqual([...p.d.querySelectorAll('[aria-label="Task difficulty"] button')].map((b) => b.disabled), [true, true, false, false, false]);
+  assert.deepEqual(p.errors, []);
+  p.w.close();
+});
+
 test("Spots and a spot page over the golden fixture: search, a variation, Taken, raids, delete a hunt, rename and delete a spot", async () => {
   const store = fixtureStore();
   const p = load({ store, prefs: { "btl.profile": "ek", "btl.adv": "1" }, now: Date.parse("2026-10-24T18:00:00Z") });

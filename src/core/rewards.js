@@ -1,5 +1,5 @@
 // Bounty task rewards: exp per kill, a whole task's reward and bounty points, and learning Challenging creatures' rates.
-import { TASK, KIND_MULT, REWARD_PER_KILL, CHALLENGING_MASTER_REWARD, ELITE } from "../data/rules.js";
+import { TASK, KIND_MULT, REWARD_PER_KILL, CHALLENGING_MASTER_REWARD, ELITE, LEVEL_REQ, DIFFICULTIES } from "../data/rules.js";
 
 // Silver/Gold/Platinum multiplier for an offer kind (normal when unknown).
 export const kindMult = (kind) => (Object.prototype.hasOwnProperty.call(KIND_MULT, kind) ? KIND_MULT[kind] : 1);
@@ -8,6 +8,11 @@ export const defaultKills = (diff) => (TASK[diff].minKills + TASK[diff].maxKills
 // Elite Bounty Points for finishing an Elite task of this difficulty and kind (dust for Premium accounts is the same
 // number): ELITE.points × the rarity.
 export const eliteBountyPoints = (diff, kind) => (ELITE.points[diff] || 0) * kindMult(kind);
+// The level a difficulty needs when the character is below it (LEVEL_REQ, bounty and weekly alike since the Winter
+// Update 2026), else 0; 0 too when the level isn't known.
+export const difficultyLock = (diff, level) => { const L = Number(level) || 0, need = LEVEL_REQ[diff] || 0; return L > 0 && L < need ? need : 0; };
+// The hardest difficulty the level allows (Master when the level isn't known).
+export const bestAllowed = (level) => DIFFICULTIES.filter((d) => !difficultyLock(d, level)).pop() || DIFFICULTIES[0];
 // Challenging creatures on Master have their own reward rate.
 export const isChallengingMaster = (diff, c) => diff === "master" && !!c && c.cls === "C";
 
