@@ -68,11 +68,13 @@ test("Silver and Gold odds", () => {
   assert.deepEqual(kindOdds({ silver: 20, gold: 5, platinum: 5 }), [0.7, 0.2, 0.05, 0.05]);
   assert.equal(kindOdds({ silver: 60, gold: 50 })[0], 0, "never below 0");
   // Logged offers, over every difficulty.
-  assert.deepEqual(loggedOdds({}), { n: 0, silver: null, gold: null, platinum: null });
-  assert.deepEqual(loggedOdds(undefined), { n: 0, silver: null, gold: null, platinum: null });
+  assert.deepEqual(loggedOdds({}), { n: 0, silver: null, gold: null, platinum: null, nNew: 0, newPlatinum: null });
+  assert.deepEqual(loggedOdds(undefined), { n: 0, silver: null, gold: null, platinum: null, nNew: 0, newPlatinum: null });
   const log = { master: [{ kind: "normal" }, { kind: "silver" }, { kind: "gold" }, { kind: "normal" }], expert: [{ kind: "silver" }] };
-  assert.deepEqual(loggedOdds(log), { n: 5, silver: 40, gold: 20, platinum: 0 });
-  assert.deepEqual(loggedOdds({ master: [{ kind: "platinum" }, { kind: "normal" }] }), { n: 2, silver: 0, gold: 0, platinum: 50 });
+  assert.deepEqual(loggedOdds(log), { n: 5, silver: 40, gold: 20, platinum: 0, nNew: 0, newPlatinum: null });
+  const AT = "2026-12-01T10:00:00.000Z";
+  const lp = loggedOdds({ master: [{ kind: "platinum", at: AT }, { kind: "normal", at: AT }, { kind: "normal", at: "2026-11-20T10:00:00.000Z" }] });
+  assert.deepEqual([lp.n, lp.nNew, lp.newPlatinum, Math.round(lp.platinum * 100)], [3, 2, 50, 3333], "Platinum's share counts only the boards since the update");
   // With none typed the plan blends the guess with the log: the guess counts as 50 offers.
   assert.deepEqual(blendedOdds({}), { silver: 10, gold: 2, platinum: 0, n: 0 });
   assert.deepEqual(blendedOdds(null, { silver: 20, gold: 5 }), { silver: 20, gold: 5, platinum: 0, n: 0 });
@@ -83,7 +85,8 @@ test("Silver and Gold odds", () => {
   assert.ok(Math.abs(b.gold - (2 * 50 + 0) / 100) < 1e-9, "no Gold logged halves the guess: 1%");
   assert.ok(Math.abs(blendedOdds(fifty, null, 450).silver - (10 * 450 + 600) / 500) < 1e-9, "a heavier guess moves less");
   assert.equal(b.platinum, 0, "no Platinum guessed or logged");
-  assert.ok(Math.abs(blendedOdds({ master: [{ kind: "platinum" }] }).platinum - 100 / 51) < 1e-9, "one Platinum in one offer, against 50 guessed at 0%");
+  assert.ok(Math.abs(blendedOdds({ master: [{ kind: "platinum", at: "2026-12-01T10:00:00.000Z" }] }).platinum - 100 / 51) < 1e-9, "one Platinum in one offer since the update, against 50 at 0%");
+  assert.equal(blendedOdds(fifty).platinum, 0, "nothing logged since the update: 0%");
 });
 
 test("Platinum offers weigh eight times, and only when their odds are above 0", () => {
@@ -136,4 +139,15 @@ test("the plan settles at its fixed point (one more sweep moves it by less than 
     return e;
   });
   sweep.forEach((x, s) => assert.ok(Math.abs(x - h[s]) / h[s] < 1e-5, "h[" + s + "]: " + x + " vs " + h[s]));
+});
+
+test("Compare Elite: each future offer the better way, normal or Elite, with its task hours", () => {
+  // metricsFor's fifth argument asks for the Elite metrics: here worth twice as much and a third longer.
+  const metricsFor = (it, e, kills, mult, elite) => ({ xp: (e.xph || 0) * (mult || 1) * (elite ? 2 : 1), hours: kills ? kills / (e.kph * (elite ? 0.75 : 1)) : null });
+  const plain = poolModel("master", ctx({ metricsFor })), both = poolModel("master", ctx({ metricsFor, elite: true }));
+  assert.equal(both.pts.length, plain.pts.length);
+  const p0 = plain.pts.filter((p) => p.v > 0)[0], b0 = both.pts[plain.pts.indexOf(p0)];
+  assert.ok(b0.v > p0.v, "the Elite way is worth more");
+  assert.ok(Math.abs(b0.T - p0.T / 0.75) < 1e-9, "with its slower task");
+  assert.ok(solvePlan(both, 3).h[5] > solvePlan(plain, 3).h[5], "a fresh board is worth more");
 });

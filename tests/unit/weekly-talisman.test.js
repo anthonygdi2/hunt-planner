@@ -60,3 +60,14 @@ test("the model: which weekly creatures the Talisman applies to, only with the u
   assert.deepEqual(model(true).talismanWeekly([{ slug: "cobra-assassin" }]), [], "the scout wasn't killed");
   assert.deepEqual(model(false).talismanWeekly(), [], "without the upgrade");
 });
+
+test("S8: typed Platinum odds, and the reroll's Why? on skipped creatures", async () => {
+  const { readOfferOdds } = await import("../../src/store/schema.js");
+  const { rerollWhy } = await import("../../src/core/explain.js");
+  assert.deepEqual(readOfferOdds({ silver: 10, gold: 2 }), { silver: 10, gold: 2 }, "older odds: no Platinum");
+  assert.deepEqual(readOfferOdds({ silver: 10, gold: 2, platinum: "1.5" }), { silver: 10, gold: 2, platinum: 1.5 });
+  assert.equal(readOfferOdds({ silver: 60, gold: 30, platinum: 20 }), null, "more than 100 together");
+  const base = { options: [{}], chosen: [], sc: null, pct: (x) => x };
+  assert.doesNotMatch(rerollWhy(null, [], base), /skip/, "before the update: nothing");
+  assert.match(rerollWhy(null, [], Object.assign({ rarityNote: true }, base)), /The creatures you skip come back likelier Silver, Gold or Platinum\.$/);
+});

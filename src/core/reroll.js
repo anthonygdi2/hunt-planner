@@ -1,7 +1,7 @@
 // The reroll model: what a fresh Task board is worth with s tokens left, and whether to take an offer or reroll.
 // Values are goal scores per hour (score.js weightedValue against the pool's best metrics); a task's value is earned
 // over its hours, and future hours are discounted by RHO per hour.
-import { TASK, TOKEN_CAP, SLOTS, KIND_MULT, OFFER_ODDS, OFFER_ODDS_PRIOR } from "../data/rules.js";
+import { TASK, TOKEN_CAP, SLOTS, KIND_MULT, OFFER_ODDS, OFFER_ODDS_PRIOR, WINTER_2026_RELEASE } from "../data/rules.js";
 import { GOAL_KEYS, weightedValue, goalValue } from "./score.js";
 
 // Discount rate per hour of hunting: how much less a task finished later is worth.
@@ -29,22 +29,29 @@ export function kindOdds(odds) {
 }
 
 // The logged offers summed up: log {diff: [{kind}]} → {n, silver, gold, platinum} (offers, and each kind's share in
-// percent, null with none logged), over every difficulty: one set of odds serves them all.
+// percent, null with none logged), over every difficulty: one set of odds serves them all. Platinum exists only on
+// boards since the Winter Update 2026, so nNew counts the offers logged since its release (an offer without a date
+// counts as older) and newPlatinum is Platinum's share of those (null with none).
 export function loggedOdds(log) {
-  let n = 0, s = 0, g = 0, p = 0;
-  Object.keys(log || {}).forEach((d) => (log[d] || []).forEach((o) => { n++; if (o.kind === "silver") s++; else if (o.kind === "gold") g++; else if (o.kind === "platinum") p++; }));
-  return { n, silver: n ? s / n * 100 : null, gold: n ? g / n * 100 : null, platinum: n ? p / n * 100 : null };
+  let n = 0, s = 0, g = 0, p = 0, nNew = 0;
+  Object.keys(log || {}).forEach((d) => (log[d] || []).forEach((o) => {
+    n++;
+    if (typeof o.at === "string" && o.at.slice(0, 10) >= WINTER_2026_RELEASE) nNew++;
+    if (o.kind === "silver") s++; else if (o.kind === "gold") g++; else if (o.kind === "platinum") p++;
+  }));
+  return { n, silver: n ? s / n * 100 : null, gold: n ? g / n * 100 : null, platinum: n ? p / n * 100 : null, nNew, newPlatinum: nNew ? Math.min(100, p / nNew * 100) : null };
 }
 
 // The odds the plan uses with none typed: the guess blended with the logged offers, each kind's chance = (guess × K +
 // that kind's logged offers) ÷ (K + offers logged), the guess counting as K offers (rules.js OFFER_ODDS_PRIOR).
-// log {diff: [{kind}]} → {silver, gold, platinum} in percent and n, the offers logged (0: the guess as it is). A guess
-// without Platinum counts as 0% Platinum.
+// log {diff: [{kind}]} → {silver, gold, platinum} in percent and n, the offers logged (0: the guess as it is). Platinum
+// has no guess (0%, decision of 2026-12-01) and is blended the same way over the offers logged since the update only.
 export function blendedOdds(log, guess, prior) {
   const g = guess || OFFER_ODDS, K = prior > 0 ? prior : OFFER_ODDS_PRIOR, L = loggedOdds(log), gp = Number(g.platinum) || 0;
-  if (!L.n) return { silver: g.silver, gold: g.gold, platinum: gp, n: 0 };
-  const mix = (k) => ((k === "platinum" ? gp : g[k]) * K + L[k] * L.n) / (K + L.n);
-  return { silver: mix("silver"), gold: mix("gold"), platinum: mix("platinum"), n: L.n };
+  const platinum = L.nNew ? (gp * K + L.newPlatinum * L.nNew) / (K + L.nNew) : gp;
+  if (!L.n) return { silver: g.silver, gold: g.gold, platinum, n: 0 };
+  const mix = (k) => (g[k] * K + L[k] * L.n) / (K + L.n);
+  return { silver: mix("silver"), gold: mix("gold"), platinum, n: L.n };
 }
 
 // Three kill counts standing in for an offer's unknown size: the middle of each third of the range.
@@ -57,7 +64,9 @@ export function killLevels(diff) { const t = TASK[diff], d = t.maxKills - t.minK
 // [{it, e, m, w, blocked?, v1?}], known (creatures with a value), diff} and, when any is known, best, medKph, fallback,
 // kinds [normal, silver, gold, platinum? odds] (kindOdds), levels and pts [{p, v, T}] (probability, value, task hours).
 // scale: each goal key's best metric to score against instead of this pool's own (commonMax), so pools compare.
-export function poolModel(diff, { weights: w, pool, preferred, unwanted, metricsFor, unknown, odds, scale }) {
+// elite (Compare Elite, Winter Update 2026): each future offer is taken the better way, normal or Elite (metricsFor's
+// fifth argument), with the task hours of the way taken.
+export function poolModel(diff, { weights: w, pool, preferred, unwanted, metricsFor, unknown, odds, scale, elite }) {
   const keys = GOAL_KEYS.filter((g) => w[g] > 0);
   if (!keys.length) return null;
   const unw = {}, pref = {}, blocked = [];
@@ -100,9 +109,13 @@ export function poolModel(diff, { weights: w, pool, preferred, unwanted, metrics
     model.kinds.forEach((pk, k) => {
       if (!(pk > 0)) return;
       model.levels.forEach((K) => {
-        let v = r.blocked ? 0 : weightedValue(metricsFor(r.it, r.e, K, MULTS[k]), w, keys, max);
+        let v = r.blocked ? 0 : weightedValue(metricsFor(r.it, r.e, K, MULTS[k]), w, keys, max), T = kph ? K / kph : null;
         if (v == null) v = r.v1;
-        pts.push({ p: r.w / W * model.kinds[k] / 3, v, T: kph ? K / kph : null });
+        if (elite && !r.blocked) {
+          const me = metricsFor(r.it, r.e, K, MULTS[k], true), ve = weightedValue(me, w, keys, max);
+          if (ve != null && ve > v && me.hours > 0) { v = ve; T = me.hours; }
+        }
+        pts.push({ p: r.w / W * model.kinds[k] / 3, v, T });
       });
     });
   });

@@ -36,6 +36,9 @@ export const KIND_MULT = deepFreeze({ normal: 1, silver: 2, gold: 4, platinum: 8
 // creature's chances. The starting chances and the rise per skip aren't published, so the model doesn't use these yet
 // (docs/WINTER_2026_UPDATE.md, open question 4).
 export const RARITY_CAPS = deepFreeze({ silver: 75, gold: 20, platinum: 5 });
+// The day the Winter Update 2026 went live (tibia.com news, November 30, 2026): Platinum offers exist only on boards
+// from then on.
+export const WINTER_2026_RELEASE = "2026-11-30";
 // The chance of a Silver or a Gold offer, in percent per offer. Not published anywhere: the maintainer's starting guess
 // (November 13, 2026). With no odds typed the plan blends it with the character's logged boards: the guess counts as
 // OFFER_ODDS_PRIOR logged offers, so a few boards barely move it and a few hundred mostly replace it (50 is a choice,

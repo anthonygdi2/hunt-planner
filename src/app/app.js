@@ -417,12 +417,13 @@ export function createApp({ data, prefs, now, browserLang }) {
     // Nothing changes when a value isn't a number or the two add up to more than 100.
     setOfferOdds(patch) {
       const now0 = model().offerOdds(), next = { silver: Math.round(now0.odds.silver * 10) / 10, gold: Math.round(now0.odds.gold * 10) / 10 };
-      ["silver", "gold"].forEach((k) => {
+      if (now0.odds.platinum != null || "platinum" in patch) next.platinum = Math.round((now0.odds.platinum || 0) * 10) / 10;
+      ["silver", "gold", "platinum"].forEach((k) => {
         if (!(k in patch)) return;
         const raw = String(patch[k]).trim().replace("%", "").replace(",", "."), n = Number(raw);
         if (raw !== "" && n >= 0) next[k] = Math.round(n * 10) / 10;
       });
-      if (readOfferOdds(next) && (!now0.typed || next.silver !== now0.odds.silver || next.gold !== now0.odds.gold)) updateCharacter({ offerOdds: next });
+      if (readOfferOdds(next) && (!now0.typed || next.silver !== now0.odds.silver || next.gold !== now0.odds.gold || (next.platinum || 0) !== (now0.odds.platinum || 0))) updateCharacter({ offerOdds: next });
     },
     // Typed odds cleared: the plan follows the log again (the guess blended with the logged offers).
     followLoggedOdds() { updateCharacter({ offerOdds: null }); },

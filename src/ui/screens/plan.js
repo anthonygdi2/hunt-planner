@@ -58,8 +58,10 @@ function oddsSection(v, on) {
     h("p", { id: "odds-line", class: "hp-p hp-small" }, v.line),
     h("div", { class: "hp-grid2" },
       textInput("odds-silver", t("Silver (%)"), v.silver, (x) => on.odds({ silver: x }), { inputmode: "decimal" }),
-      textInput("odds-gold", t("Gold (%)"), v.gold, (x) => on.odds({ gold: x }), { inputmode: "decimal" })),
+      textInput("odds-gold", t("Gold (%)"), v.gold, (x) => on.odds({ gold: x }), { inputmode: "decimal" }),
+      textInput("odds-platinum", t("Platinum (%)"), v.platinum, (x) => on.odds({ platinum: x }), { inputmode: "decimal" })),
     h("p", { id: "odds-logged", class: "hp-p hp-small hp-muted" }, v.logged),
+    h("p", { id: "odds-rarity", class: "hp-p hp-caption" }, v.rarityNote),
     v.slots ? h("p", { id: "odds-slots", class: "hp-p hp-small hp-muted" }, v.slots) : null,
     v.typed ? h("button", { id: "odds-follow", type: "button", class: "hp-btn", onClick: on.followLog }, t("Follow my log")) : null);
 }

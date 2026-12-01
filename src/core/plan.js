@@ -284,7 +284,8 @@ export function planOptions({ index, offers, hours, team, inLens, valueAt, scale
 // "Where should I hunt right now?" as steps. Options (planOptions' result) run best first, skipping spots marked taken
 // lately, until one is worth less than a reroll; spots marked free lately move to the front. The chain then ends with
 // Reroll, or with no tokens, Hunt.
-// ctx: {diff, now (ms), marks (spot id → {state, at}), tokens (0..tokenCap), tokenCap (10, or 20 with the upgrade; 10 when missing), tokensUnknown (rerolls left never set),
+// ctx: {diff, now (ms), marks (spot id → {state, at}), tokens (0..tokenCap), tokenCap (10, or 20 with the upgrade; 10 when missing),
+// rarityNote (the character plays since the Winter Update 2026: the reroll's Why? says skipped creatures come back rarer), tokensUnknown (rerolls left never set),
 // hpd (hours per day), solve(model, hpd) → reroll plan, occupancy (counts, optional), world, markMinutes}.
 // Returns {steps [{kind, text, why, ...}], notes, options, chosen, skipped, cutoff, tokens, hours, pct, pool}.
 export function planChain(po, ctx) {
@@ -318,7 +319,7 @@ export function planChain(po, ctx) {
 
   // The active bounty, when one is picked (planOffers marks it held); otherwise the offers being chosen from.
   const active = offers.filter((o) => o.held)[0] || null;
-  const t = ctx.t || EN, steps = [], why = { sc, pct, tokens, options, chosen, order: keep, offers, worth, now, active, t };
+  const t = ctx.t || EN, steps = [], why = { sc, pct, tokens, options, chosen, order: keep, offers, worth, now, active, t, rarityNote: !!ctx.rarityNote };
   if (active && Number(active.kills) > 0 && active.done >= Number(active.kills)) steps.push({ kind: "finish", offer: active, text: t("Claim {creature}’s task reward", { creature: active.name }),
     why: active.elite ? t("No kills left. Claiming it pays the reward, {points} bounty points, {ebp} Elite Bounty Points and a reroll token; then choose from new offers.", { points: TASK[ctx.diff].points * kindMult(active.kind), ebp: eliteBountyPoints(ctx.diff, active.kind) })
       : t("No kills left. Claiming it pays the reward, {points} bounty points and a reroll token; then choose from new offers.", { points: TASK[ctx.diff].points * kindMult(active.kind) }) });

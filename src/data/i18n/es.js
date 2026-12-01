@@ -697,4 +697,11 @@ export default {
   "Turn Elite on before you pick it.": "Activa Elite antes de elegirla.",
   "Compare Elite": "Comparar Elite",
   "The plan values each offer with and without Elite and says which to pick.": "El plan valora cada oferta con y sin Elite y dice cuál elegir.",
+  // Winter Update 2026: Platinum odds and rarity (views.js, explain.js, plan.js)
+  "The plan uses your odds: Silver {silver}%, Gold {gold}%, Platinum {platinum}% per offer.": "El plan usa tus probabilidades: Silver {silver}%, Gold {gold}%, Platinum {platinum}% por oferta.",
+  "The plan follows your log: Silver {silver}%, Gold {gold}%, Platinum {platinum}% per offer.": "El plan sigue tu registro: Silver {silver}%, Gold {gold}%, Platinum {platinum}% por oferta.",
+  "Since the winter update: {n} offer, Platinum {platinum}%.": {"one":"Desde la actualización de invierno: {n} oferta, Platinum {platinum}%.","many":"Desde la actualización de invierno: {n} ofertas, Platinum {platinum}%.","other":"Desde la actualización de invierno: {n} ofertas, Platinum {platinum}%."},
+  "Each creature you skip comes back likelier Silver, Gold or Platinum; picking a rare one resets it. The chances aren’t published, so the plan doesn’t count it.": "Cada criatura que saltas vuelve con más probabilidad de ser Silver, Gold o Platinum; elegir una rara la reinicia. Las probabilidades no están publicadas, así que el plan no lo cuenta.",
+  "The creatures you skip come back likelier Silver, Gold or Platinum.": "Las criaturas que saltas vuelven con más probabilidad de ser Silver, Gold o Platinum.",
+  "Platinum (%)": "Platinum (%)",
 };

@@ -123,14 +123,20 @@ const unwantedSeen = (n) => t.n(n, "An Unwanted creature was offered {n} time, s
 const pct1 = (x) => String(Math.round(x * 10) / 10);
 export function oddsView(o, log, logged, b) {
   const L = loggedOdds(log), filled = b.offers.every((x) => x.slug);
-  const vals = { silver: pct1(o.odds.silver), gold: pct1(o.odds.gold) };
+  const vals = { silver: pct1(o.odds.silver), gold: pct1(o.odds.gold), platinum: pct1(o.odds.platinum || 0) };
+  // Platinum (Winter Update 2026) is named once the plan has odds for it.
+  const plat = o.odds.platinum > 0;
   return {
-    silver: vals.silver, gold: vals.gold, typed: o.typed,
-    line: o.typed ? t("The plan uses your odds: Silver {silver}%, Gold {gold}% per offer.", vals)
+    silver: vals.silver, gold: vals.gold, platinum: vals.platinum, typed: o.typed,
+    line: plat ? (o.typed ? t("The plan uses your odds: Silver {silver}%, Gold {gold}%, Platinum {platinum}% per offer.", vals)
+      : t("The plan follows your log: Silver {silver}%, Gold {gold}%, Platinum {platinum}% per offer.", vals))
+      : o.typed ? t("The plan uses your odds: Silver {silver}%, Gold {gold}% per offer.", vals)
       : o.n > 0 ? t("The plan follows your log: Silver {silver}%, Gold {gold}% per offer. It starts from a guess and moves toward your logged boards as they add up.", vals)
       : t("The plan uses a guess: Silver {silver}%, Gold {gold}% per offer. The real odds aren’t published.", vals),
     logged: (L.n ? t.n(L.n, "{n} offer logged: Silver {silver}%, Gold {gold}%.", "{n} offers logged: Silver {silver}%, Gold {gold}%.", { silver: pct1(L.silver), gold: pct1(L.gold) })
-      : t("No boards logged yet.")) + (o.typed ? " " + t("Typed odds win over your log.") : ""),
+      : t("No boards logged yet.")) + (L.nNew ? " " + t.n(L.nNew, "Since the winter update: {n} offer, Platinum {platinum}%.", "Since the winter update: {n} offers, Platinum {platinum}%.", { platinum: pct1(L.newPlatinum) }) : "")
+      + (o.typed ? " " + t("Typed odds win over your log.") : ""),
+    rarityNote: t("Each creature you skip comes back likelier Silver, Gold or Platinum; picking a rare one resets it. The chances aren’t published, so the plan doesn’t count it."),
     // The ×5 Preferred weight against the logged boards (those logged with their lists), once any counts.
     slots: slotsCheckText(preferredCheck(log)),
     board: !(b.mode === "active" && b.active) ? { canLog: filled && !logged,

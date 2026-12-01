@@ -7,7 +7,7 @@ import { readSources, readSettings, readGoal, readBounty, readOfferOdds, readOff
 import { norm } from "../core/text.js";
 import { effective } from "../core/numbers.js";
 import { metrics } from "../core/metrics.js";
-import { poolModel as corePoolModel, readReroll, solvePlan, planKey, commonMax, blendedOdds } from "../core/reroll.js";
+import { poolModel as corePoolModel, readReroll, solvePlan, planKey, commonMax, blendedOdds, loggedOdds } from "../core/reroll.js";
 import { compareDifficulties } from "../core/difficulty.js";
 import { scoringWeights } from "../core/score.js";
 import { weeklyBonus as coreWeeklyBonus, serverDay, ANY_CREATURE } from "../core/weekly.js";
@@ -73,7 +73,8 @@ export function makeModel(state, derived, now, opts) {
     const o = readOfferOdds(p.offerOdds);
     if (o) return { odds: o, typed: true, n: 0 };
     const b = blendedOdds(readOfferLog(p.rewardObs));
-    return { odds: { silver: b.silver, gold: b.gold }, typed: false, n: b.n };
+    // Platinum only once the log has one (its share starts at 0%: decision of 2026-12-01).
+    return { odds: Object.assign({ silver: b.silver, gold: b.gold }, b.platinum > 0 ? { platinum: b.platinum } : {}), typed: false, n: b.n };
   };
   const offerLog = () => readOfferLog(p.rewardObs);
   // Whether the board's three offers are the last three logged for its difficulty (a board is logged once).
@@ -86,9 +87,9 @@ export function makeModel(state, derived, now, opts) {
   const poolArgs = (diff) => {
     const sl = slots();
     return { weights: weights(), preferred: sl.preferred, unwanted: sl.unwanted, unknown: rerollSettings().unknown,
-      odds: offerOdds().odds,
+      odds: offerOdds().odds, elite: readCompareElite(p),
       pool: catalog.poolOf(diff).map((c) => ({ it: c, e: eff(c), blocked: ratingOf(c) === "X" || lockedFor(c) })),
-      metricsFor: (it, e, kills, mult) => metricsFor(it, e, diff, kills, mult) };
+      metricsFor: (it, e, kills, mult, elite) => metricsFor(it, e, diff, kills, mult, null, elite) };
   };
   const poolModel = (diff) => {
     if (!(diff in poolModels)) poolModels[diff] = corePoolModel(diff, poolArgs(diff));
@@ -209,7 +210,7 @@ export function makeModel(state, derived, now, opts) {
   const planChain = (o) => {
     o = o || {};
     const set = rerollSettings(), po = planOptions(o);
-    return corePlanChain(po, { t, diff: po.diff, now: o.now != null ? o.now : now, marks: o.marks, tokens: o.tokens != null ? o.tokens : set.left, tokenCap: tokenCap(),
+    return corePlanChain(po, { t, diff: po.diff, now: o.now != null ? o.now : now, marks: o.marks, tokens: o.tokens != null ? o.tokens : set.left, tokenCap: tokenCap(), rarityNote: loggedOdds(offerLog()).nNew > 0,
       tokensUnknown: o.tokensUnknown, hpd: set.hpd, solve: rerollPlan, occupancy: o.occupancy, world: o.world, markMinutes: settings.takenMinutes });
   };
   // The planner's own context for planChain and planOptions: its saved session length, difficulty, held offer, today's

@@ -216,6 +216,28 @@ test("plan: Silver and Gold odds and Log this board (Advanced mode)", async () =
   assert.equal($("#bounty-log"), null);
 });
 
+test("plan: Platinum odds in the Advanced odds section (Winter Update 2026)", async () => {
+  const { bountyView, oddsView } = await import("../../src/app/views.js");
+  const { makeCatalog } = await import("../../src/core/catalog.js");
+  const plan = await import("../../src/ui/screens/plan.js");
+  const catalog = makeCatalog([{ n: "Cobra Assassin", c: "H", m: 12 }]);
+  const blank = { slug: null, kills: null, kind: "normal", exp: null }, board = { difficulty: "master", tokens: 4, mode: "offers", active: null, offers: [blank, blank, blank] };
+  const AT = "2026-12-01T10:00:00.000Z", log = { master: [{ kind: "platinum", at: AT }, { kind: "normal", at: AT }, { kind: "silver", at: "2026-11-01T10:00:00.000Z" }] };
+  let o = oddsView({ odds: { silver: 10, gold: 2 }, typed: false, n: 3 }, log, false, board);
+  assert.equal(o.platinum, "0");
+  assert.match(o.line, /^The plan follows your log: Silver 10%, Gold 2% per offer\./, "no Platinum odds yet: as before");
+  assert.match(o.logged, /Since the winter update: 2 offers, Platinum 50%\./);
+  assert.match(o.rarityNote, /Each creature you skip comes back likelier/);
+  o = oddsView({ odds: { silver: 10, gold: 2, platinum: 1.9 }, typed: false, n: 3 }, log, false, board);
+  assert.equal(o.line, "The plan follows your log: Silver 10%, Gold 2%, Platinum 1.9% per offer.");
+  const s = spy(), bounty = { odds: s.fn("odds") };
+  const $ = mount(plan.render({ goal: { chip: { label: "Goal", value: "Exp", set: true } }, bounty: bountyView(board, catalog, null, null, o) }, { open: "bounty" }, { toggle() {}, bounty }));
+  assert.equal($("#odds-platinum").value, "1.9");
+  $("#odds-platinum").value = "3"; $("#odds-platinum").dispatchEvent(new dom.window.Event("change"));
+  assert.deepEqual(s.calls, [["odds", { platinum: "3" }]]);
+  assert.match($("#odds-rarity").textContent, /aren’t published/);
+});
+
 test("plan: the Bounty editor while choosing offers and once one is picked", async () => {
   const { bountyView } = await import("../../src/app/views.js");
   const { makeCatalog } = await import("../../src/core/catalog.js");

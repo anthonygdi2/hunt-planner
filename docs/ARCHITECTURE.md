@@ -258,6 +258,13 @@ The facts and open questions are in `docs/WINTER_2026_UPDATE.md`. Each slice wri
 - Model: `model.talismanWeekly(kills?)` (the open weekly creatures, or those among a hunt's kills; none without the upgrade); `saveHunt` stores them as `talismanOn`. The Log screen's Talisman fields show when the hunt has the bounty creature or one of them.
 - Weekly tasks count in the plan only in Advanced mode (`compute`'s `weeklyNow`) and wherever the model passes `openWeeklies()`; the Talisman follows them.
 
+**S8 Reroll model**
+
+- Token cap: `solvePlan`, `planKey`, `readReroll` and the plan chain take the character's cap (S1, S2); `compareDifficulties` solves through the model's cached `solve`, which passes it.
+- Platinum odds (decision of 2026-12-01): `loggedOdds(log)` also returns `nNew` (offers logged since `WINTER_2026_RELEASE`, `rules.js`) and `newPlatinum` (Platinum's share of them); `blendedOdds` blends Platinum from 0% over those offers only (`OFFER_ODDS_PRIOR` as for Silver and Gold). `model.offerOdds()` passes Platinum to the model only once it's above 0, so `kindOdds` stays three kinds until a Platinum is logged. Typed odds may carry `platinum` (`readOfferOdds`: optional, the three at most 100; `setOfferOdds({platinum})`); the Advanced odds section has a Platinum (%) field and names Platinum once it has odds, and the logged line counts the offers since the update.
+- Elite: `poolModel(..., {elite})` (the character's Compare Elite) takes each future offer the better way, `metricsFor(it, e, kills, mult, true)` against the normal one, with that way's task hours. Without Compare Elite every future offer is normal, as before.
+- Why?: `rerollWhy` says the creatures you skip come back likelier Silver, Gold or Platinum when `ctx.rarityNote` (the character logged a board since the update), without a number (open question 4); the odds section says the same and that the plan doesn't count it.
+
 ## Decisions
 
 Dated so later sessions know what's settled.

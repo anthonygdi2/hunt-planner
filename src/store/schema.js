@@ -332,10 +332,12 @@ export function readBounty(plState, profile, ctx) {
 // ---------- Silver and Gold: the profile's offerOdds and rewardObs ----------
 // The character's own odds {silver, gold} (percent per offer), or null when not set (the plan then uses OFFER_ODDS).
 // Each from 0 to 100, together at most 100.
+// Platinum (since the Winter Update 2026) is optional: kept only when stored, and the three add up to at most 100.
 export function readOfferOdds(v) {
   if (!v || typeof v !== "object" || v.silver == null || v.gold == null) return null;
-  const s = Number(v.silver), g = Number(v.gold);
-  return s >= 0 && g >= 0 && s + g <= 100 ? { silver: s, gold: g } : null;
+  const s = Number(v.silver), g = Number(v.gold), hasP = v.platinum != null && v.platinum !== "", p = hasP ? Number(v.platinum) : 0;
+  if (!(s >= 0 && g >= 0 && p >= 0 && s + g + p <= 100)) return null;
+  return hasP ? { silver: s, gold: g, platinum: p } : { silver: s, gold: g };
 }
 // The logged offers per difficulty {diff: [{name, kills, kind, level, at}]} (the classic page wrote the same shape),
 // keeping the entries with a known difficulty and kind.
