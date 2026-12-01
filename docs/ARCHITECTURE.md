@@ -53,7 +53,7 @@ A test (`tests/layers.test.js`) checks imports and forbidden globals per folder,
 
 | File | What | Source, license | Written by |
 |---|---|---|---|
-| `creatures.json` | 730 creatures: name, bestiary class, task-pool bitmask, wiki title, rare flag | TibiaWiki, CC BY-SA | by hand, rarely |
+| `creatures.json` | 742 creatures: name, bestiary class, task-pool bitmask, wiki title, rare flag | TibiaWiki, CC BY-SA | by hand, rarely |
 | `reference.json` | reference hunts per spot and vocation | Kusnier's videos via TibiaPal (with his permission) | `tools/reference/generate.js` |
 | `creature-exp.json` | base exp per creature | TibiaWiki, CC BY-SA | `generate.js --exp` |
 | `rules.js` | game facts: pools, task sizes, bounty points, reward per kill, Silver/Gold multipliers, bestiary thresholds and charm points, Echo Warden points and raid rates, weekly exp formula and caps, token cap, Prey and event bonuses | each value commented with its source | by hand |
@@ -144,10 +144,10 @@ Per character (stored under `profiles/{pid}`; locations stay where they are toda
 
 | Area | Shape | Notes and migration from the current data |
 |---|---|---|
-| Character | {name?, vocation, level, bestiaryBonus} | unchanged; name optional (shown as "EK 615" until named) |
-| Goal | weights {xp, profit, charm, bounty}, integers 0–5 | old 0–10 weights: `w > 0 ? max(1, round(w / 2)) : 0`. The preset name is derived, never stored |
+| Character | {name?, vocation, level, bestiaryBonus, bountyUpgrades? {weeklyTalisman, doubleTokenCap}, ebp?, compareElite?} | name optional (shown as "EK 615" until named). Since December 1, 2026 (Winter Update 2026): the Elite Bounty Points shop's upgrades, the points balance and Compare Elite, each off or empty unless stored |
+| Goal | weights {xp, profit, charm, bounty, elite}, integers 0–5 (elite since December 1, 2026; missing reads as 0) | old 0–10 weights: `w > 0 ? max(1, round(w / 2)) : 0`. The preset name is derived, never stored |
 | Sources | {reference, otherVocation, older}, booleans, stored as `sources` in `profiles/{pid}` with `refOff` / `refOtherOff` kept in step | from `refOff` / `refOtherOff`: reference = !refOff, otherVocation = !refOtherOff, older = true. Presets: Mine only (all off), + Reference (reference and older on), Everything (all on). New characters: Everything |
-| Bounty | {difficulty, tokens (null while never set), mode: "offers" \| "active", offers [3] {slug, kills, kind, exp?}, active {slug, kills, killsLeft, kind, exp?, since} \| null, zeroChecked (the server day the player confirmed having no tokens) \| null} | stored in `profiles/{pid}/planner/state` as `bounty`. From old data: tokens = `reroll.left`; offers from `board.offers` (name → slug); difficulty from planner `diff`; active from planner `held` with killsLeft = kills − done; mode = active if held, else offers |
+| Bounty | {difficulty, tokens (0–20, null while never set; the model caps them at the character's 10 or 20), mode: "offers" \| "active", offers [3] {slug, kills, kind (normal, silver, gold, platinum), exp?, elite}, active {slug, kills, killsLeft, kind, exp?, elite, since} \| null, zeroChecked (the server day the player confirmed having no tokens) \| null} | stored in `profiles/{pid}/planner/state` as `bounty`. From old data: tokens = `reroll.left`; offers from `board.offers` (name → slug); difficulty from planner `diff`; active from planner `held` with killsLeft = kills − done; mode = active if held, else offers |
 | Weekly | {weekStart, difficulty, slots: 6 \| 9, exp?, tasks [{slug or name, killsLeft, done}]} | from `weekly`: killsLeft = kills − kills counted from sessions since reset − `extra`, computed once with the old rule at migration; slots = 9 if more than 6 tasks, else 6 |
 | Today | {boosted, prey [{slug, kind, pct}], event, day} | unchanged; resets at server save |
 | Time | fixedHours or null | unchanged |
@@ -171,15 +171,16 @@ Everything the UI can change, one function each. Each validates input, writes th
 
 - Character: `addCharacter({vocation, level, name?})`, `switchCharacter(id)`, `updateCharacter(patch)`, `deleteCharacter(id)`
 - Goal: `setWeights(weights)`, `applyPreset(name)`
-- Bounty: `setDifficulty(d)`, `setTokens(n)`, `setOffer(i, {slug, kills, kind, exp?})`, `pickOffer(i)` (offer i becomes active, killsLeft = kills, the other offers are cleared), `setActive(patch)` (including killsLeft), `finishedBounty()` (tokens +1 up to 10, clear active, mode offers), `rerolled()` (tokens −1, clear offers and active, mode offers), `confirmNoTokens()` (zeroChecked = today's server day). While tokens were never set the model assumes 5 (`ASSUMED_TOKENS`, `assumed: true`); writes keep them null, and finished / rerolled leave them unset
+- Bounty: `setDifficulty(d)`, `setTokens(n)`, `setOffer(i, {slug, kills, kind, exp?, elite?})`, `setCompareElite(on)`, `pickOffer(i)` (offer i becomes active, killsLeft = kills, the other offers are cleared), `setActive(patch)` (including killsLeft), `finishedBounty()` (tokens +1 up to the character's cap, clear active, mode offers), `rerolled()` (tokens −1, clear offers and active, mode offers), `confirmNoTokens()` (zeroChecked = today's server day). While tokens were never set the model assumes 5 (`ASSUMED_TOKENS`, `assumed: true`); writes keep them null, and finished / rerolled leave them unset
 - Today and time: `setBoosted(slug)`, `setPrey(i, prey)`, `addPrey()`, `removePrey(i)`, `setEvent(pct)`, `setFixedHours(h)`
 - Sources: `setSources(presetOrSwitches)`, `setOtherVocationHunts(on)`, `setLevelWindow(0 | 10 | 20 | 35)`
 - Plan: `markTaken(spotId)`, `markFree(spotId)`, `startHunting(spotId)`, `stopHunting()`
-- Logging: `readHunt(text) → preview` (pure, no write), `saveHunt({preview, spot: {id} | {name, parentId?, note?}, boosts?})` (to the shared hunts, with the character's vocation, level, `by` and the loot bonuses on during it), `editHunt(id, {vocation?, level?, spotId?, boosts?})`, `deleteSession(id)`, `setSessionRaids(id, raidsBy)`
+- Logging: `readHunt(text) → preview` (pure, no write), `saveHunt({preview, spot: {id} | {name, parentId?, note?}, boosts?, elite?})` (to the shared hunts, with the character's vocation, level, `by`, the loot bonuses on during it and whether its bounty was Elite), `editHunt(id, {vocation?, level?, spotId?, boosts?, elite?})`, `deleteSession(id)`, `setSessionRaids(id, raidsBy)`
 - Spots: `renameSpot(id, name)`, `deleteSpot(id)` (user spots only; deletes the hunts logged there by any character)
 - Creatures: `setAvoid(slug, on)`, `setPreferred(slug, on)`, `setUnwanted(slug, on)`, `setBestiaryDone(slug, on)`, `setWardenDone(slug, on)`, `setNotes(slug, text)`, `setCreatureNumbers(slug, nums)`, `pinSpot(slug, spotId)`, `setMinLevel(slug, level)`
 - Weekly: `setWeeklyDifficulty(d)`, `setWeeklySlots(6 | 9)`, `setWeeklyTask(i, {slug, killsLeft})`, `setWeeklyDone(i, on)`, `startNewWeek()`
-- Settings: `setWorld(name)`, `setTakenMinutes(m)`, `setTheme(t)`, `setAdvanced(on)`, `setXpMode(m)`, `setHoursPerDay(h)`, `logBoard()` (Silver/Gold observation, with each offer's Preferred/Unwanted tags and the list sizes)
+- Elite Bounty Points shop: `setBountyUpgrade(key, on)`, `setEbp(n)`
+- Settings: `setWorld(name)`, `setTakenMinutes(m)`, `setTheme(t)`, `setAdvanced(on)`, `setXpMode(m)`, `setHoursPerDay(h)`, `logBoard()` (Silver/Gold/Platinum observation, Elite marked, with each offer's Preferred/Unwanted tags and the list sizes), `setOfferOdds({silver?, gold?, platinum?})`
 - Backup: `exportBackup() → json`, `restoreBackup(json)`
 
 ## View models (`app/views.js`)
@@ -193,9 +194,85 @@ One function per screen, as built: `headerView`, `firstRunView`, `charactersPage
 - `screens/`: plan, spots, spot, creatures, creature, weekly, log, characters, firstRun. Each exports `render(view, ui, on)` returning its element; the shell re-renders the whole screen on every state change.
 - Rules from the design: no modal pop-ups; one gold primary action per screen; 44px tap targets; 16px inputs; never color alone; `aria-*` as listed in the components spec; typographic quotes and apostrophes in visible text.
 
+## Winter Update 2026 contracts
+
+The facts and open questions are in `docs/WINTER_2026_UPDATE.md`. Each slice writes its contract here before its code. Rule for every slice: each new setting defaults to the old behavior (no Elite, no upgrades, token cap 10, no Platinum offers), so the golden output doesn't move for a character that uses none of it.
+
+**S1 Rules** (`src/data/rules.js`, no state, no action, no view-model fields)
+
+- `KIND_MULT.platinum = 8`. `OFFER_KINDS` (`store/schema.js`) and the readers accept `"platinum"`; a stored Platinum offer reads as Platinum (an older build reads it as Normal).
+- `ELITE {rewardMult: 2, killRateFactor: 0.75, damageTaken: 1.75, damageDealt: 0.75, points {beginner 1, adept 10, expert 30, master 60}}`; dust equals points; both × `KIND_MULT`. `rewardMult` combined with rarity and `killRateFactor` (a model default, not a game fact) are marked unverified.
+- `LEVEL_REQ {beginner 0, adept 30, expert 150, master 400}` for bounty and weekly alike; `WEEKLY_MIN_LEVEL` is the same object, kept for its callers.
+- `TOKEN_CAP {base: 10, doubled: 20}` and `tokenCap(doubled) → 10 | 20`. Callers that clamped to 10 take a cap: `readReroll(r, cap = 10)`, `solvePlan(model, hpd, cap = 10)` (`h` has cap + 1 entries; `contValue` reads the cap from `h.length`), `planChain` ctx `tokenCap` (default 10), the app's `setTokens` / `finishedBounty` through `model.tokenCap()` (10 until S2). `readBounty` clamps stored tokens to 20 (any cap a character can have); the model clamps to the character's cap.
+- `EBP_SHOP {weeklyTalisman: 2500, doubleTokenCap: 1000, promotionPoints: 50}` and `promotionPointCost(n) → 50n² − 50n + 100` for n 1–50, else null.
+- `RARITY_CAPS {silver: 75, gold: 20, platinum: 5}`: documented, not used by the model yet.
+- `kindOdds(odds) → [normal, silver, gold, platinum?]`: Platinum is listed only when `odds.platinum` is above 0, so without it the model is exactly what it was. `loggedOdds` and `blendedOdds` count Platinum (`platinum` in percent; the guess has none). `model.offerOdds()` still passes Silver and Gold only (Platinum odds come in S8).
+
+**S2 Character settings and state**
+
+- State, per character in `profiles/{pid}`: `bountyUpgrades {weeklyTalisman, doubleTokenCap}` (booleans, false unless stored `true`) and `ebp` (the Elite Bounty Points balance as the game shows it, a whole number 0–10,000,000, or null when not typed). Readers `readBountyUpgrades(p)` and `readEbp(p)` in `store/schema.js`.
+- State, the bounty (`profiles/{pid}/planner/state` `bounty`): each offer and the active task get `elite` (boolean, false unless stored `true`); `blankOffer()` has `elite: false`. `pickOffer` carries the offer's `elite` into the active task. Older builds drop `elite` on their next bounty save (they rebuild offers field by field); that only loses the flag, never a task.
+- State, hunts (`hunts/{id}`): `elite: true` when the hunt's bounty creature was on an Elite task; absent otherwise (`readHunt` sets it only when stored `true`, so hunts without it read exactly as before).
+- Backups carry all three as stored (the profile, planner state and hunts are copied whole), and older files restore with every field defaulted.
+- Actions: `setBountyUpgrade(key, on)` (key `weeklyTalisman` or `doubleTokenCap`), `setEbp(n)` (empty clears it); `setOffer(i, {elite})` and `setActive({elite})` accept the flag; `saveHunt({..., elite})` and `editHunt(id, {elite})`.
+- Model: `model.tokenCap()` is `tokenCap(bountyUpgrades.doubleTokenCap)`; `model.upgrades()` returns the upgrades and `ebp`. With the cap back at 10, tokens above it read as 10.
+- View models: `charactersPageView().character.upgrades {weeklyTalisman, doubleTokenCap}` and `.ebp`; `bountyView().tokenCap` (the stepper's maximum). The switches sit with the Talisman on the character card (every mode, since they change the plan).
+
+**S3 Offers and rewards**
+
+- Core (`core/rewards.js`): `taskReward({diff, creature, kills, kind, exp, chalRates, elite}) → {kills, reward, points, ebp, dust}`. With `elite` the exp reward is × `ELITE.rewardMult` (after the rarity), and `ebp` = `dust` = `eliteBountyPoints(diff, kind)` = `ELITE.points[diff]` × the rarity; without it both are 0 and `reward` and `points` are what they were. Bounty points never change with Elite. A Challenging creature's reward typed from the game is used as it is (assumed to include rarity and Elite, as it includes rarity). `learnChallenging(chalRates, c, {kills, exp, kind, elite, level, at})` divides an Elite reward by `ELITE.rewardMult` too, and keeps `elite: true` on that observation.
+- State: the board log (`rewardObs`) entries gain `elite: true` for an Elite offer (absent otherwise); Platinum is logged as its kind. `loggedOdds` counts every logged offer whatever its Elite flag (Elite doesn't change rarity).
+- Actions: `setOffer(i, {kind: "platinum"})`, `setOffer(i, {elite})`, `setActive({kind: "platinum" | elite})` (S2's write paths).
+- View models: `bountyView().kinds` lists Normal, Silver, Gold and Platinum; each offer and the active bounty get `elite`. The plan's Finish step names the Elite Bounty Points when the active task is Elite.
+- Not yet: the plan's values ignore `elite` until S5 and S6 (the Elite kill rate and the choice between normal and Elite come together, so an Elite offer is never valued at double exp without its slower kills).
+
+**S4 Level requirements**
+
+- Core (`core/rewards.js`): `difficultyLock(diff, level) → 0 | minLevel` (the level `LEVEL_REQ` asks for when the character is below it; 0 when allowed or the level is unknown) and `bestAllowed(level) → diff` (the hardest difficulty the level allows; Master when unknown).
+- State: none new. A stored difficulty above the character's level is kept and shown with its reason (a level-300 character whose bounty never had a difficulty still reads Master, so older data and the golden output don't move); nothing silently changes it.
+- Actions: `setDifficulty(d)` and `setWeeklyDifficulty(d)` refuse a difficulty the character's level doesn't allow. `addCharacter` saves the new character's bounty difficulty as `bestAllowed(level)` when that isn't Master (first run asks no difficulty, so this is where it's chosen).
+- View models: difficulty options (`bountyView().difficulties`, `weeklyView().difficulties`, `creaturesView().difficulties`) get `disabled` and `reason` ("Master needs level 400"), and the label says it; `bountyView().diffNote` / `weeklyView().diffNote` name the reason when the current difficulty is locked; Creatures shows one caption with the reasons. The weekly table's `locked` (core/weekly.js) uses the same `LEVEL_REQ`.
+
+**S5 Elite in the numbers**
+
+- Which hunts feed what. A hunt with `elite: true` is logged on an Elite task on its `task` creature. Normal numbers leave it out: `spotRates` callers (compute's spot rates, `spotNumbers`) pass `normalHunts(list)` (every hunt without `elite`), and `deriveRates(…, {elite: false})` skips an Elite hunt's task creature (its other creatures still count, as the task holder's modifiers touch only the task creature). Elite numbers use only Elite hunts: `deriveRates(…, {elite: true})` keeps only each Elite hunt's task creature, and `eliteHuntsAt(list, slug)` picks a spot's Elite hunts on that creature. Without `elite` in the options `deriveRates` counts every hunt as before.
+- Core (`core/elite.js`): `eliteNums(nums, slug, {own, expTable, factor = ELITE.killRateFactor}) → nums'` turns a spot's numbers into its numbers on an Elite task on `slug`. With `own` (spotRates over the spot's Elite hunts on that creature) they're those hunts' (`elite: "own"`). Otherwise an estimate (`elite: "estimate"`): the creature's kills/h × factor, the spot's exp/h less the creature's exp share × (1 − factor) (`expShares`), other creatures unchanged, and profit untested: `pph` and `lph` null, `profitUntested: true`, `normalPph` kept. `eliteRec(rec, {own, spotKph, expTable, factor})` does the same for one creature's working numbers (`metrics()` input).
+- Core (`core/plan.js`): `heldTask` passes `elite` to `taskReward` (reward × 2, `ebp`). `spotValue` takes the Elite numbers from the caller (the model swaps them in when `opts.held.elite`); its value gets `elite` ("own" | "estimate") and `profitUntested`. For an offer being chosen, untested profit is null, so with a profit weight an Elite offer isn't rated there until an Elite hunt is logged (open question 3: no default). For the active bounty (Elite is fixed, there's nothing to choose) the spot's normal profit is used and flagged untested, so the plan still works.
+- Core (`core/metrics.js`): `metrics(c, rec, ctx)` with `ctx.elite`: `rec` is already Elite (`eliteRec`), and the reward is × `ELITE.rewardMult`; points unchanged.
+- State: hunts' `elite` (S2). Action: `saveHunt({elite})`, `editHunt(id, {elite})` (S2). The Log screen's On during this hunt gets an Elite task switch when the hunt has the bounty creature, defaulting to the active bounty's setting; the saved hunt's editor has it too.
+- Model / compute: `compute()` returns `eliteDerived` (slug → pickSpot over Elite rates); `model.metricsFor(c, e, diff, kills, mult, rewardExp, elite)`; `model.spotValue(sp, {held})` with an Elite held swaps in `eliteNums`.
+- View models: a plan step on an Elite task gets a badge, “Elite: estimated kills” or “Elite: your hunts”, and “Profit untested for Elite” when it is; `logView().boosts.elite {shown, on}`.
+
+**S6 Elite in the plan and Why?**
+
+- Goal: `GOAL_KEYS` gains `elite` (Elite Bounty Points per hour; dust is the same number, so it isn't counted twice). Presets carry `elite: 0`; `readGoal` / `goalPatch` read and write it (an older build ignores it). A metric without `elite` scores it as 0 (`goalValue(m, k)` in `core/score.js`, used by `weightedValue`, `scoreList`, `poolModel` and `scaleSpots`), so `metrics()` and `spotValue` add `elite` only on an Elite task and every other shape stays as it was.
+- Core: `metrics()` on an Elite task sets `m.elite` = `eliteBountyPoints(diff, kind)` ÷ task hours; `spotValue` sets `m.elite` from the held Elite task's points for the share of it the session does. `partsWhy` names Elite Bounty Points/h; `eliteWhy(o, ctx)` says what Elite costs and pays (slower kills of the creature, estimated or from your Elite hunts; double task exp, Elite Bounty Points and dust; profit untested).
+- Choosing normal or Elite: `planOffers(board, held, diff, catalog, {compareElite})`: with it, each board offer is valued twice, as typed and with Elite flipped (keys `o1` and `o1e`), and the spot's option is the better one (`planOptions` already takes each spot's best offer). Without it (the default) offers are valued as their Elite switch says (S5). The active bounty is never flipped.
+- State: `profiles/{pid}.compareElite` (boolean, false unless stored true). Action: `setCompareElite(on)`. Model: `planOptions` passes it; `goalMixView(goal, showElite)` shows the Elite points row when the weight is above 0, the character has an Elite offer or task or an Elite hunt, or a shop upgrade isn't bought yet (decision of 2026-12-01).
+- View models: `bountyView().compareElite`; a step whose offer's Elite setting differs from the board says so (“Pick B with Elite on”, `bounty` line), and its Why? ends with `eliteWhy`.
+
+**S7 The weekly Talisman** (with `bountyUpgrades.weeklyTalisman`; nothing changes without it)
+
+- Core (`core/plan.js`): `spotValue(..., opts.talismanWeekly)`: the Talisman's more loot, damage and double bestiary also count on each open weekly task's creature at the spot (not Any Creature, which isn't a creature), each for the share of the session its kills left last, like the held creature. A creature that is both the held bounty and a weekly task gets it once (open question 6). Damage: each weekly creature adds its own `killMult` gain to the held one's.
+- Core (`core/metrics.js`): `ctx.talismanOn` (the open weekly creatures): the double-bestiary chance also counts on those among the others killed at a creature's spot. The creature's own metrics already take the Talisman as its bounty.
+- State, hunts: `boosts.talismanOn [slug]`: the open weekly creatures killed in a hunt logged with the upgrade; the hunt's `boosts.talisman`, `damage` and `leech` then also apply to them (stored when the hunt has the bounty creature or any of these). Older hunts have none. `readBoosts` keeps it; `huntLootBonus` and `huntKillMult` (`core/rates.js`) take the Talisman out of each of them, as of the bounty creature, so their numbers stay base rates.
+- Model: `model.talismanWeekly(kills?)` (the open weekly creatures, or those among a hunt's kills; none without the upgrade); `saveHunt` stores them as `talismanOn`. The Log screen's Talisman fields show when the hunt has the bounty creature or one of them.
+- Weekly tasks count in the plan only in Advanced mode (`compute`'s `weeklyNow`) and wherever the model passes `openWeeklies()`; the Talisman follows them.
+
+**S8 Reroll model**
+
+- Token cap: `solvePlan`, `planKey`, `readReroll` and the plan chain take the character's cap (S1, S2); `compareDifficulties` solves through the model's cached `solve`, which passes it.
+- Platinum odds (decision of 2026-12-01): `loggedOdds(log)` also returns `nNew` (offers logged since `WINTER_2026_RELEASE`, `rules.js`) and `newPlatinum` (Platinum's share of them); `blendedOdds` blends Platinum from 0% over those offers only (`OFFER_ODDS_PRIOR` as for Silver and Gold). `model.offerOdds()` passes Platinum to the model only once it's above 0, so `kindOdds` stays three kinds until a Platinum is logged. Typed odds may carry `platinum` (`readOfferOdds`: optional, the three at most 100; `setOfferOdds({platinum})`); the Advanced odds section has a Platinum (%) field and names Platinum once it has odds, and the logged line counts the offers since the update.
+- Elite: `poolModel(..., {elite})` (the character's Compare Elite) takes each future offer the better way, `metricsFor(it, e, kills, mult, true)` against the normal one, with that way's task hours. Without Compare Elite every future offer is normal, as before.
+- Why?: `rerollWhy` says the creatures you skip come back likelier Silver, Gold or Platinum when `ctx.rarityNote` (the character logged a board since the update), without a number (open question 4); the odds section says the same and that the plan doesn't count it.
+
 ## Decisions
 
 Dated so later sessions know what's settled.
+
+- **2026-12-01 Elite points in the goal** (maintainer). Elite Bounty Points and dust count through a fifth goal weight, “Elite points”, 0 by default, so nothing changes until a player turns it up. The goal mixer shows it only once the character has picked an Elite offer or has a shop upgrade not yet bought.
+- **2026-12-01 Platinum odds** (maintainer). Platinum starts at 0% per offer and comes only from the character's logged boards, blended as Silver and Gold are; there's no guessed prior (none is published, and any chance above 0 would move every character's reroll values).
+- **2026-12-01 Elite profit** (S5). An Elite offer's profit at a spot is untested (null, so it isn't rated there with a profit weight) until an Elite hunt is logged there; the active Elite bounty uses the spot's normal profit, flagged untested, since its Elite setting can't change. Whole Elite hunts stay out of a spot's normal rates (their exp and supplies differ too), and their task creature's per-creature numbers.
 
 - **2026-10-26 Pick mechanic.** Picking an offer in game removes the other two (maintainer). So the plan never says "hold": while choosing, it names the offer to pick once the spot is free; once picked, only the active bounty counts, and rerolling drops it. This supersedes "holding an offer costs nothing" in `PLANNER_PLAN.md`.
 - **2026-10-26 Kills left.** The active bounty and weekly tasks have a "kills left" field the player can type over; it defaults to all kills left. The reward uses the total kills on the offer; each remaining kill is worth reward ÷ kills left. The app doesn't count kills from logged hunts.

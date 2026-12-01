@@ -7,7 +7,7 @@ import { t } from "../app/lang.js";
 export function segmented({ label, options, value, onPick, disabled }) {
   const box = h("div", { class: "hp-seg", role: "group", "aria-label": label });
   options.forEach((o, i) => {
-    box.appendChild(h("button", { type: "button", "aria-pressed": o.value === value ? "true" : "false", disabled, onClick: () => onPick(o.value),
+    box.appendChild(h("button", { type: "button", "aria-pressed": o.value === value ? "true" : "false", disabled: disabled || o.disabled, onClick: () => onPick(o.value),
       onKeydown: (e) => {
         if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
         const next = options[(i + (e.key === "ArrowRight" ? 1 : options.length - 1)) % options.length];
@@ -37,7 +37,7 @@ export function field({ id, label, value, onCommit, inputmode, placeholder, disa
 // A labelled select: options [{value, label}].
 export function selectField({ id, label, options, value, onPick, disabled }) {
   const sel = h("select", { id, class: "hp-select", disabled, onChange: (e) => onPick(e.target.value) },
-    options.map((o) => h("option", { value: String(o.value), selected: String(o.value) === String(value) }, o.label)));
+    options.map((o) => h("option", { value: String(o.value), selected: String(o.value) === String(value), disabled: o.disabled }, o.label)));
   return h("label", { class: "hp-field" }, label, sel);
 }
 

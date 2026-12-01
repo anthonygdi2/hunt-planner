@@ -3,7 +3,7 @@
 // literal (or with the value a test passes to assemble()). Node code reads the JSON files directly.
 /* global __BTL_DATA__ */
 
-// The 730 creatures: n name, c bestiary class (E, M, H, C), m task-pool bitmask (Beginner 1, Adept 2, Expert 4,
+// The 742 creatures: n name, c bestiary class (E, M, H, C), m task-pool bitmask (Beginner 1, Adept 2, Expert 4,
 // Master 8), w TibiaWiki title when it differs from the name, r 1 for rare creatures. TibiaWiki, CC BY-SA.
 export const DATA = __BTL_DATA__("creatures.json");
 

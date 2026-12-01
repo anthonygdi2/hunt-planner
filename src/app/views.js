@@ -2,8 +2,8 @@
 // (app/lang.js): strings are written in English and translated with t(); tables keep English marked with _() and are
 // translated where they're shown.
 
-import { VOCATIONS, PREY, PREY_SLOTS, EXP_EVENTS, SLOTS } from "../data/rules.js";
-import { readSources, readHuntSources, sourcesPreset, SOURCE_PRESETS, readSettings, TAKEN_MINUTES, THEMES, readGoal, readHunting, LEVEL_WINDOWS, readTalisman } from "../store/schema.js";
+import { VOCATIONS, PREY, PREY_SLOTS, EXP_EVENTS, SLOTS, TOKEN_CAP } from "../data/rules.js";
+import { readSources, readHuntSources, sourcesPreset, SOURCE_PRESETS, readSettings, TAKEN_MINUTES, THEMES, readGoal, readHunting, LEVEL_WINDOWS, readTalisman, readBountyUpgrades, readEbp } from "../store/schema.js";
 import { huntKey } from "../store/migrate.js";
 import { GOAL_KEYS, PRESET_IDS, presetOf } from "../core/score.js";
 import { fmtBig, fmtHours, fmtSmall, fmtField, pct, norm } from "../core/text.js";
@@ -17,7 +17,7 @@ import { spotMinLevel } from "../core/spots.js";
 import { parseSession, sessionProblems } from "../core/session.js";
 import { weekKey, serverDay, weeklyDifficulties } from "../core/weekly.js";
 import { markAge, markActive } from "../core/occupancy.js";
-import { isChallengingMaster } from "../core/rewards.js";
+import { isChallengingMaster, difficultyLock } from "../core/rewards.js";
 import { loggedOdds } from "../core/reroll.js";
 import { preferredCheck } from "../core/slots.js";
 import { t, _, translator, locale } from "./lang.js";
@@ -55,23 +55,30 @@ export function firstRunView({ vocation, level, lang }) {
 }
 
 // The goal mixer (Plan's Goal chip and its editor). goal: the character's weights 0-5 (store readGoal).
-const GOAL_ROWS = [["xp", _("Exp")], ["profit", _("Profit")], ["charm", _("Charm points")], ["bounty", _("Bounty points")]];
+const GOAL_ROWS = [["xp", _("Exp")], ["profit", _("Profit")], ["charm", _("Charm points")], ["bounty", _("Bounty points")], ["elite", _("Elite points")]];
 const PRESET_LABELS = { exp: _("Exp"), profit: _("Profit"), mostly: _("Mostly exp, some profit"), balanced: _("Balanced"), charm: _("Charm points"), bounty: _("Bounty points") };
-export function goalMixView(goal) {
-  const preset = presetOf(goal), total = GOAL_KEYS.reduce((a, k) => a + goal[k], 0);
+// showElite: the Elite points row is shown (model.eliteRelevant(); always while its weight is above 0).
+export function goalMixView(goal, showElite) {
+  const preset = presetOf(goal), total = GOAL_KEYS.reduce((a, k) => a + (goal[k] || 0), 0);
+  const rowsShown = GOAL_ROWS.filter(([k]) => k !== "elite" || showElite || goal.elite > 0);
   const split = GOAL_ROWS.filter(([k]) => goal[k] > 0).map(([key, name]) => ({ key, name: t(name), pct: Math.round(goal[key] / total * 100) }));
   return {
     chip: { label: t("Goal"), value: preset === "custom" ? t("Custom mix") : t(PRESET_LABELS[preset]), set: true },
     presets: PRESET_IDS.map((id) => ({ id, label: t(PRESET_LABELS[id]), pressed: id === preset })),
-    rows: GOAL_ROWS.map(([key, name]) => ({ key, name: t(name), value: goal[key],
-      options: [0, 1, 2, 3, 4, 5].map((n) => ({ n, pressed: goal[key] === n, label: n === 0 ? t("{goal} weight 0, off", { goal: t(name) }) : t("{goal} weight {n}", { goal: t(name), n }) })) })),
+    rows: rowsShown.map(([key, name]) => ({ key, name: t(name), value: goal[key] || 0,
+      options: [0, 1, 2, 3, 4, 5].map((n) => ({ n, pressed: (goal[key] || 0) === n, label: n === 0 ? t("{goal} weight 0, off", { goal: t(name) }) : t("{goal} weight {n}", { goal: t(name), n }) })) })),
     split, shareText: total === 0 ? t("Nothing weighted yet, so the plan uses Exp.") : split.map((p) => p.name + " " + p.pct + "%").join(" · "),
   };
 }
 
 // The Bounty chip and its editor. b: the model's bounty(); catalog: makeCatalog(...).
 const DIFF_LABELS = [["master", _("Master")], ["expert", _("Expert")], ["adept", _("Adept")], ["beginner", _("Beginner")]];
-const diffOptions = () => DIFF_LABELS.map(([value, label]) => ({ value, label: t(label) }));
+// level: the character's; a difficulty it doesn't reach (core difficultyLock) is disabled, with the reason.
+const lockReason = (diff, level) => { const need = difficultyLock(diff, level); return need ? t("{difficulty} needs level {level}", { difficulty: t(DIFF_NAME[diff]), level: need }) : ""; };
+const diffOptions = (level) => DIFF_LABELS.map(([value, label]) => {
+  const need = difficultyLock(value, level);
+  return { value, label: need ? t("{difficulty} (needs level {level})", { difficulty: t(label), level: need }) : t(label), disabled: !!need, reason: lockReason(value, level) };
+});
 // A signed percentage: "+12%", "−40%".
 const signedPct = (g) => (g >= 0 ? "+" : "−") + Math.abs(Math.round(g * 100)) + "%";
 // The bounty difficulties compared (model.difficultyCompare()): a line saying what to do, and a row per difficulty with
@@ -116,14 +123,20 @@ const unwantedSeen = (n) => t.n(n, "An Unwanted creature was offered {n} time, s
 const pct1 = (x) => String(Math.round(x * 10) / 10);
 export function oddsView(o, log, logged, b) {
   const L = loggedOdds(log), filled = b.offers.every((x) => x.slug);
-  const vals = { silver: pct1(o.odds.silver), gold: pct1(o.odds.gold) };
+  const vals = { silver: pct1(o.odds.silver), gold: pct1(o.odds.gold), platinum: pct1(o.odds.platinum || 0) };
+  // Platinum (Winter Update 2026) is named once the plan has odds for it.
+  const plat = o.odds.platinum > 0;
   return {
-    silver: vals.silver, gold: vals.gold, typed: o.typed,
-    line: o.typed ? t("The plan uses your odds: Silver {silver}%, Gold {gold}% per offer.", vals)
+    silver: vals.silver, gold: vals.gold, platinum: vals.platinum, typed: o.typed,
+    line: plat ? (o.typed ? t("The plan uses your odds: Silver {silver}%, Gold {gold}%, Platinum {platinum}% per offer.", vals)
+      : t("The plan follows your log: Silver {silver}%, Gold {gold}%, Platinum {platinum}% per offer.", vals))
+      : o.typed ? t("The plan uses your odds: Silver {silver}%, Gold {gold}% per offer.", vals)
       : o.n > 0 ? t("The plan follows your log: Silver {silver}%, Gold {gold}% per offer. It starts from a guess and moves toward your logged boards as they add up.", vals)
       : t("The plan uses a guess: Silver {silver}%, Gold {gold}% per offer. The real odds aren’t published.", vals),
     logged: (L.n ? t.n(L.n, "{n} offer logged: Silver {silver}%, Gold {gold}%.", "{n} offers logged: Silver {silver}%, Gold {gold}%.", { silver: pct1(L.silver), gold: pct1(L.gold) })
-      : t("No boards logged yet.")) + (o.typed ? " " + t("Typed odds win over your log.") : ""),
+      : t("No boards logged yet.")) + (L.nNew ? " " + t.n(L.nNew, "Since the winter update: {n} offer, Platinum {platinum}%.", "Since the winter update: {n} offers, Platinum {platinum}%.", { platinum: pct1(L.newPlatinum) }) : "")
+      + (o.typed ? " " + t("Typed odds win over your log.") : ""),
+    rarityNote: t("Each creature you skip comes back likelier Silver, Gold or Platinum; picking a rare one resets it. The chances aren’t published, so the plan doesn’t count it."),
     // The ×5 Preferred weight against the logged boards (those logged with their lists), once any counts.
     slots: slotsCheckText(preferredCheck(log)),
     board: !(b.mode === "active" && b.active) ? { canLog: filled && !logged,
@@ -145,17 +158,23 @@ export function bountyView(b, catalog, slots, cmp, odds) {
     : n ? { set: true, value: t.n(n, "{n} offer", "{n} offers") + " · " + tokens } : b.tokens != null ? { set: true, value: t("No offers") + " · " + tokens } : { set: false, value: "" };
   return {
     chip: Object.assign({ label: t("Bounty"), warn: b.tokens === 0 }, chip), mode: active ? "active" : "offers", difficulty: b.difficulty, tokens: b.tokens,
+    tokenCap: b.cap || TOKEN_CAP.base,
     tokensNote: b.assumed ? t("Assumed. Set what you have in game.") : b.tokens === 0 ? t("None left: the plan won’t suggest a reroll.") : "",
-    difficulties: diffOptions(),
+    difficulties: diffOptions(b.level),
+    diffNote: lockReason(b.difficulty, b.level),
     intro: active ? t("Your active bounty, as the game shows it.") : t("The three offers on your board."),
     advice: difficultyAdvice(cmp),
     lists: sl.preferred.length || sl.unwanted.length ? t("★ Preferred {preferred} of {max} · ⊘ Unwanted {unwanted} of {max}", { preferred: sl.preferred.length, unwanted: sl.unwanted.length, max: SLOTS.max })
       : t("Preferred and Unwanted lists: not set"),
-    offers: b.offers.map((o, i) => ({ i, letter: "ABC"[i], name: name(o.slug), kills: o.kills, kind: o.kind, exp: o.exp, mark: mark(o.slug),
+    // Offer kinds, Platinum since the Winter Update 2026 (Silver, Gold and Platinum are the game's names).
+    kinds: [{ value: "normal", label: t("Normal") }, { value: "silver", label: "Silver" }, { value: "gold", label: "Gold" }, { value: "platinum", label: "Platinum" }],
+    offers: b.offers.map((o, i) => ({ i, letter: "ABC"[i], name: name(o.slug), kills: o.kills, kind: o.kind, exp: o.exp, elite: !!o.elite, mark: mark(o.slug),
       showExp: isChallengingMaster(b.difficulty, c(o.slug)), canPick: !!o.slug })),
-    active: active ? { name: name(b.active.slug), kills: b.active.kills, killsLeft: b.active.killsLeft, kind: b.active.kind, exp: b.active.exp,
+    active: active ? { name: name(b.active.slug), kills: b.active.kills, killsLeft: b.active.killsLeft, kind: b.active.kind, exp: b.active.exp, elite: !!b.active.elite,
       showExp: isChallengingMaster(b.difficulty, c(b.active.slug)) } : null,
     note: t("Pick in game only once the spot is free: the other offers disappear."),
+    compareElite: !!b.compareElite,
+    eliteNote: t("Elite: its creature deals 75% more damage to you and takes 25% less from you. It pays double task exp plus Elite Bounty Points."),
     suggestions: catalog.poolOf(b.difficulty).map((x) => x.name),
     odds: odds || null,
   };
@@ -166,7 +185,7 @@ export function bountyView(b, catalog, slots, cmp, odds) {
 export function planView(state, model, catalog, compare) {
   const p = state.profiles[state.pid] || {};
   const odds = model && state.advanced ? oddsView(model.offerOdds(), model.offerLog(), model.boardLogged(), model.bounty()) : null;
-  return { goal: goalMixView(readGoal(p)), bounty: model && catalog ? bountyView(model.bounty(), catalog, model.slots(), compare ? model.difficultyCompare() : null, odds) : null };
+  return { goal: goalMixView(readGoal(p), !!(model && model.eliteRelevant())), bounty: model && catalog ? bountyView(model.bounty(), catalog, model.slots(), compare ? model.difficultyCompare() : null, odds) : null };
 }
 
 const MINUTES_LABEL = { 30: _("30 minutes"), 45: _("45 minutes"), 60: _("1 hour"), 120: _("2 hours") };
@@ -195,7 +214,9 @@ export function charactersPageView(state, model) {
   return {
     canWrite: state.canWrite && state.status === "ready",
     pills: state.order.map((id) => { const x = state.profiles[id] || {}; return { id, label: displayName(x) + (x.level && x.name ? " · " + x.level : ""), pressed: id === state.pid }; }),
-    character: p && { name: p.name || "", vocation: p.vocation || VOCATIONS[0], level: p.level || "", talisman: readTalisman(p), displayName: displayName(p) },
+    character: p && { name: p.name || "", vocation: p.vocation || VOCATIONS[0], level: p.level || "", talisman: readTalisman(p), displayName: displayName(p),
+      // The Elite Bounty Points shop's upgrades it bought, and its Elite Bounty Points ("" when not typed).
+      upgrades: readBountyUpgrades(p), ebp: readEbp(p) == null ? "" : readEbp(p) },
     vocations: VOCATIONS,
     sources: { preset: sourcesPreset(sources), switches: sources,
       presets: [["mine", _("Mine only")], ["reference", _("+ Reference")], ["everything", _("Everything")]].map(([value, label]) => ({ value, label: t(label), switches: SOURCE_PRESETS[value] })),
@@ -241,6 +262,15 @@ export function sourceBadges(o, sessions, who) {
   return out;
 }
 
+// The badges for a spot's value on an Elite task (core/plan.js spotValue's elite and profitUntested): where its kill
+// rate comes from, and whether its profit is still untested for Elite. None when it isn't on an Elite task.
+export function eliteBadges(o) {
+  if (!o || !o.elite) return [];
+  const out = [o.elite === "own" ? { kind: "yours", text: t("Elite: your hunts") } : { kind: "low", text: t("Elite: estimated kills") }];
+  if (o.profitUntested) out.push({ kind: "older", text: t("Profit untested for Elite") });
+  return out;
+}
+
 // state: the app state; model: the active character's model; catalog; now (ms).
 export function planScreenView(state, model, catalog, now, compare) {
   const p = state.profiles[state.pid] || {}, pl = state.planner || {}, st = pl.state || {};
@@ -252,9 +282,11 @@ export function planScreenView(state, model, catalog, now, compare) {
   const ch = model.planChain(model.plannerCtx({ marks: pl.marks }));
   // Only when the spot has the bounty's (or the offer's) creature.
   const bountyLine = (s) => (!s.offer || !s.option.held ? null : s.offer.held ? t("Counts for your bounty: {creature}", { creature: s.offer.name })
+    : s.offer.elite ? t("For offer {letter}: {creature}, Elite. Pick it with Elite on once the spot is free.", { letter: "ABC"[s.offer.i], creature: s.offer.name })
+    : s.offer.flipped ? t("For offer {letter}: {creature}. Pick it with Elite off once the spot is free.", { letter: "ABC"[s.offer.i], creature: s.offer.name })
     : t("For offer {letter}: {creature}. Pick it once the spot is free.", { letter: "ABC"[s.offer.i], creature: s.offer.name }));
   const card = (s) => { const o = s.option; return { id: o.id, title: s.text, name: o.name, bounty: bountyLine(s), exp: fmtBig(o.m.xp), profit: o.m.profit != null ? fmtBig(o.m.profit) : "–",
-    badges: sourceBadges(o, huntsAt(o.id).length, huntsWho(huntsAt(o.id))), why: s.why, offer: s.offer && !s.offer.held ? { i: s.offer.i, letter: "ABC"[s.offer.i], name: s.offer.name } : null }; };
+    badges: sourceBadges(o, huntsAt(o.id).length, huntsWho(huntsAt(o.id))).concat(eliteBadges(o)), why: s.why, offer: s.offer && !s.offer.held ? { i: s.offer.i, letter: "ABC"[s.offer.i], name: s.offer.name } : null }; };
   const go = ch.steps.filter((s) => s.kind === "go").map(card), last = ch.steps[ch.steps.length - 1], b = model.bounty();
   const end = last.kind === "reroll" ? { kind: "reroll", title: last.label,
     line: (last.dropsBounty ? t("Drops your bounty.") + " " : "") + t.n(last.tokens, "{n} token left.", "{n} tokens left."), why: last.why }
@@ -329,7 +361,7 @@ export function weeklyView(w, rows, catalog, now, level) {
   return {
     intro: t("Week of {start} · new tasks {next}", { start: fmtDay(start), next: fmtDay(next) }),
     stale: !w.current, staleText: t("A new week has started."),
-    difficulty: w.difficulty, difficulties: diffOptions(), slots: w.slots,
+    difficulty: w.difficulty, difficulties: diffOptions(level), diffNote: lockReason(w.difficulty, level), slots: w.slots,
     slotOptions: [{ value: 6, label: "6" }, { value: 9, label: t("9 (with expansion)") }],
     any: { killsLeft: w.any && w.any.killsLeft != null ? w.any.killsLeft : "", done: !!(w.any && w.any.done) },
     rows: slots, doneCount: slots.filter((r) => r.done).length, reward: w.exp ? t("{exp} exp each", { exp: fmtBig(w.exp) }) : t("Set your level to see the reward."),
@@ -452,9 +484,13 @@ export function logView(draft, model, catalog, advanced, state) {
   let boosts = null;
   if (ok) {
     const b = model.bounty(), active = b.mode === "active" && b.active ? b.active.slug : null, on = (s) => !!s && p.kills.some((k) => k.slug === s);
+    // The Talisman also applies to open weekly creatures killed in it with the Bounty Talisman for Weekly Tasks.
+    const weeklyTal = !!(model.talismanWeekly && model.talismanWeekly(p.kills).length);
     const onBounty = on(active), end = Date.parse(p.end || ""), today = !(end > 0) || serverDay(end) === serverDay(model.now), td = model.today();
     boosts = boostsView(draft.boosts || boostsDraft(today ? { boosted: on(td.boosted) ? td.boosted : null, prey: (td.prey || []).filter((q) => (q.kind === "loot" || q.kind === "damage") && on(q.slug)) } : null,
-      onBounty ? readTalisman(me) : null), p.kills, onBounty);
+      onBounty || weeklyTal ? readTalisman(me) : null), p.kills, onBounty || weeklyTal);
+    // Logged on an Elite task (Winter Update 2026): shown when the hunt has the bounty creature; the active bounty's setting until changed.
+    boosts.elite = onBounty ? (draft.elite != null ? !!draft.elite : !!b.active.elite) : null;
   }
   const saved = {
     filters: {
@@ -469,14 +505,15 @@ export function logView(draft, model, catalog, advanced, state) {
       const H = Number(x.hours) || 0, xp = x.rawXp != null ? x.rawXp : x.xp, open = !!editing && editing === x;
       // A hunt logged before bonuses were recorded shows, on its bounty, the Talisman of the character that logged it.
       const by = x.by && x.by.pid && (state.profiles || {})[x.by.pid];
-      const bv = open ? boostsView(ed.boosts || boostsDraft(x.boosts, x.boosts ? talismanOf(x.boosts) : x.task && by ? readTalisman(by) : null), x.kills, !!x.task) : null;
+      const bv = open ? boostsView(ed.boosts || boostsDraft(x.boosts, x.boosts ? talismanOf(x.boosts) : x.task && by ? readTalisman(by) : null), x.kills, !!x.task || !!(x.boosts && x.boosts.talismanOn)) : null;
       const level = ed.level != null ? ed.level : x.level != null ? String(x.level) : "", lvlOk = level === "" || (/^\d+$/.test(String(level)) && Number(level) > 0 && Number(level) < 10000);
       return { id: x.id, title: dayOf(x) + " · " + spotLabel(x),
         sub: [huntAt(x), t("by {name}", { name: byName(state, x.by) }), t("{amount} exp/h", { amount: H && xp != null ? fmtBig(xp / H) : "–" }), boostedBadge(x, nameOf)].filter(Boolean).join(" · "),
         label: t("Edit the hunt of {date} at {spot}", { date: dayOf(x), spot: spotLabel(x) }), open,
         editor: open ? { vocation: ed.vocation || x.vocation || myVoc, vocations: VOCATIONS.map((v) => ({ value: v, label: v })), level, levelOk: lvlOk,
           spotId: ed.spotId || spotOf(x) || "", spots: (spotOf(x) ? [] : [{ value: "", label: x.spot || t("Unnamed spot") }]).concat(spots),
-          armed: draft.armed === x.id, boosts: bv, boostsChanged: !!ed.boosts, canSave: lvlOk && !!bv.value } : null };
+          armed: draft.armed === x.id, boosts: bv, boostsChanged: !!ed.boosts, canSave: lvlOk && !!bv.value,
+          elite: x.task ? (ed.elite != null ? !!ed.elite : !!x.elite) : null, eliteChanged: ed.elite != null } : null };
     }),
   };
   return {
@@ -750,7 +787,8 @@ export function creaturesView(state, model, catalog, ui) {
   const unscored = items.filter((x) => !x.avoid && !x.tier).sort((a, b) => a.name.localeCompare(b.name));
   return {
     sub: (diff === "all" ? t("All tasks") : t("{difficulty} bounties", { difficulty: t(DIFF_NAME[diff]) })) + " · " + displayName(p),
-    difficulty: diff, difficulties: CREATURE_DIFFS.map((value) => ({ value, label: t(DIFF_NAME[value]) })), mode: ui.mode === "table" ? "table" : "tiers", query: ui.query || "",
+    difficulty: diff, difficulties: CREATURE_DIFFS.map((value) => ({ value, label: t(DIFF_NAME[value]), disabled: !!difficultyLock(value, p.level) })),
+    lockNote: CREATURE_DIFFS.map((x) => lockReason(x, p.level)).filter(Boolean).join(" · "), mode: ui.mode === "table" ? "table" : "tiers", query: ui.query || "",
     tiers, unscored, unscoredText: t.n(unscored.length, "{n} creature without numbers yet", "{n} creatures without numbers yet"),
     table: items.slice().sort(byScore),
     empty: items.length ? "" : q ? t("No creature matches “{query}”.", { query: String(ui.query).trim() }) : t("No creatures in this pool."),

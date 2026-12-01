@@ -57,7 +57,7 @@ test("keys for logged kills and typed names", () => {
 
 test("the real creature list: pool sizes as PROJECT_CONTEXT records them", () => {
   const cat = makeCatalog(JSON.parse(fs.readFileSync(new URL("../../src/data/creatures.json", import.meta.url), "utf8")));
-  assert.equal(cat.list.length, 730);
-  assert.deepEqual(["beginner", "adept", "expert", "master"].map((d) => cat.poolOf(d).length), [153, 450, 498, 280]);
-  assert.equal(new Set(cat.list.map((c) => c.slug)).size, 730);
+  assert.equal(cat.list.length, 742, "730, plus 12 from the Winter Update 2026");
+  assert.deepEqual(["beginner", "adept", "expert", "master"].map((d) => cat.poolOf(d).length), [153, 450, 507, 292], "the pools after the Winter Update 2026 (tibia.gg)");
+  assert.equal(new Set(cat.list.map((c) => c.slug)).size, 742);
 });

@@ -61,6 +61,7 @@ export function partsWhy(o, ctx) {
     }
     else if (k === "charm") bits.push(t("{amount} charm points/h", { amount: fmtSmall(o.m.charm) }));
     else if (k === "bounty") bits.push(t("{amount} bounty points/h", { amount: fmtSmall(o.m.bounty) }));
+    else if (k === "elite") bits.push(t("{amount} Elite Bounty Points/h", { amount: fmtSmall(o.m.elite || 0) }));
   });
   let s = bits.length ? t("Scores {score}: {parts}.", { score: ctx.pct(o.v), parts: bits.join(", ") }) : t("Scores {score}.", { score: ctx.pct(o.v) });
   if (o.today && o.today.length) s += " " + t("Today: {boosts}.", { boosts: t.and(o.today) });
@@ -93,6 +94,23 @@ export function goWhy(o, n, ctx) {
   if (passed && o.odds && passed.odds) s += " " + (o.odds.p > passed.odds.p + 0.05 ? t("It comes before {spot} ({score}) because it’s more often free.", { spot: passed.name, score: ctx.pct(passed.v) })
     : t("It comes before {spot} ({score}) because it’s quicker to check.", { spot: passed.name, score: ctx.pct(passed.v) }));
   if (o.offer && !o.offer.held) s += " " + pickWhy(o.offer, t);
+  const ew = eliteWhy(o, ctx);
+  if (ew) s += " " + ew;
+  return s;
+}
+
+// What Elite costs and pays on this step's task, when it's Elite (Winter Update 2026): its creature dies slower (by
+// the estimate, or as the character's Elite hunts here show), the task pays double exp, Elite Bounty Points and as much
+// dust, and the profit is untested until an Elite hunt is logged here. When the plan's choice differs from the board's
+// Elite setting (offer.flipped), which way to set it. "" when the task isn't Elite and the board's setting stands.
+export function eliteWhy(o, ctx) {
+  const t = ctx.t || EN, off = o.offer, el = off && off.elite;
+  if (!off || (!el && !off.flipped)) return "";
+  if (!el) return t("Without Elite it pays more here: Elite’s slower kills cost more than its rewards add. Turn Elite off before you pick it.");
+  let s = o.elite === "own" ? t("Elite: {creature} kills per hour as your Elite hunts here show; the task pays double exp, Elite Bounty Points and as much dust.", { creature: off.name })
+    : t("Elite: about 25% fewer {creature} kills per hour (an estimate until you log an Elite hunt here); the task pays double exp, Elite Bounty Points and as much dust.", { creature: off.name });
+  if (o.profitUntested) s += " " + t("Its profit on Elite is untested here.");
+  if (off.flipped) s += " " + t("Turn Elite on before you pick it.");
   return s;
 }
 
@@ -104,6 +122,8 @@ export function rerollWhy(cutoff, skipped, ctx) {
   else if (!ctx.options.length) s = t("None of your spots has numbers for this character yet.");
   else s = skipped.length && !ctx.chosen.length ? t("Every spot worth checking is marked taken.") : t("Every spot worth checking is on this list.");
   if (ctx.active) s += " " + t("Rerolling drops {creature}.", { creature: ctx.active.name });
+  // Progressive rarity (Winter Update 2026): no number, since the chances aren't published (open question 4).
+  if (ctx.rarityNote) s += " " + t("The creatures you skip come back likelier Silver, Gold or Platinum.");
   const l = ctx.sc && ctx.sc.model && ctx.sc.model.lists;
   if (l && (l.preferred || l.unwanted)) s += " " + t("Counts your lists: {preferred} Preferred, {unwanted} Unwanted in this pool.", l);
   return s;

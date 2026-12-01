@@ -35,7 +35,7 @@ test("planner state: defaults and every field checked", () => {
   assert.deepEqual(S.readPlState("junk", known), S.plDefaults());
   const s = S.readPlState({
     fixedHours: 30, sessionHours: 2, diff: "expert",
-    held: { slug: "cobra-assassin", kills: "400", done: -5, kind: "platinum", exp: 0, i: 1.7, since: 5 },
+    held: { slug: "cobra-assassin", kills: "400", done: -5, kind: "diamond", exp: 0, i: 1.7, since: 5 },
     today: { boosted: "unknown", boostedDay: "2026-10-21", prey: [{ slug: "rat", kind: "xp", pct: 99 }, { slug: null, kind: "loot", pct: 16 }, { slug: "bear", kind: "xp", pct: 20 }, { slug: "rat", kind: "constructor" }], event: 150 },
     world: "  Antica  ", travel: { "cobra-bastion": "12", "Bad Key": 5, "far": 900 }, lens: { anyLevel: true },
     active: { spot: "cobra-bastion", at: "2026-10-21T17:00:00Z", slug: "bear" },
@@ -133,6 +133,29 @@ test("Silver and Gold: the character's odds and the logged offers", () => {
   assert.equal(S.readOfferOdds({ silver: "x", gold: 2 }), null);
   // The classic page's shape, kept; unknown kinds and difficulties left out.
   const row = { name: "Cobra Assassin", kills: 450, kind: "silver", level: 615, at: "2026-10-20T18:00:00.000Z" };
-  assert.deepEqual(S.readOfferLog({ master: [row, { kind: "platinum" }, null], hard: [row], expert: "x" }), { master: [row] });
+  assert.deepEqual(S.readOfferLog({ master: [row, { kind: "diamond" }, { kind: "platinum" }, null], hard: [row], expert: "x" }), { master: [row, { kind: "platinum" }] }, "Platinum is a kind since the Winter Update 2026");
   assert.deepEqual(S.readOfferLog(undefined), {});
+});
+
+test("Winter Update 2026: Elite on offers, the active task and hunts; the shop's upgrades and balance", () => {
+  const ctx = { known: (s) => s === "gorerilla", slugOf: () => null };
+  const b = S.readBounty({ bounty: { mode: "active", offers: [{ slug: "gorerilla", elite: true }, { slug: "gorerilla", elite: "yes" }], active: { slug: "gorerilla", kills: 300, elite: true } } }, {}, ctx);
+  assert.deepEqual(b.offers.map((o) => o.elite), [true, false, false], "Elite only when stored true; a missing offer is not Elite");
+  assert.equal(b.active.elite, true);
+  assert.equal(S.readBounty({ bounty: { mode: "active", active: { slug: "gorerilla", kills: 300 } } }, {}, ctx).active.elite, false, "older bounties: not Elite");
+  assert.equal(S.readBounty({ held: { slug: "gorerilla", kills: 300 } }, {}, ctx).active.elite, false, "the old held offer: not Elite");
+  assert.equal(S.blankOffer().elite, false);
+  // Hunts: elite only when stored true, absent otherwise, so older hunts read as before.
+  assert.equal(S.readHunt("h", { hours: 1, kills: [], elite: true }).elite, true);
+  assert.equal("elite" in S.readHunt("h", { hours: 1, kills: [], elite: "true" }), false);
+  assert.equal("elite" in S.readHunt("h", { hours: 1, kills: [] }), false);
+  // The shop's upgrades and the Elite Bounty Points balance.
+  assert.deepEqual(S.readBountyUpgrades({}), { weeklyTalisman: false, doubleTokenCap: false });
+  assert.deepEqual(S.readBountyUpgrades(undefined), { weeklyTalisman: false, doubleTokenCap: false });
+  assert.deepEqual(S.readBountyUpgrades({ bountyUpgrades: { weeklyTalisman: true, doubleTokenCap: 1 } }), { weeklyTalisman: true, doubleTokenCap: false });
+  assert.equal(S.readEbp({}), null);
+  assert.equal(S.readEbp({ ebp: "2500" }), 2500);
+  assert.equal(S.readEbp({ ebp: 12.7 }), 12);
+  assert.equal(S.readEbp({ ebp: -1 }), null);
+  assert.equal(S.readEbp({ ebp: 1e9 }), null);
 });

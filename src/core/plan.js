@@ -1,9 +1,9 @@
 // Where to hunt: what a session at a spot is worth, the ranked options, and the chain of steps.
 import { norm } from "./text.js";
 import { creatureInPool } from "./catalog.js";
-import { taskReward, kindMult } from "./rewards.js";
+import { taskReward, kindMult, eliteBountyPoints } from "./rewards.js";
 import { bestiaryOf, bestiaryRate, expShares, hpShares, lootMult, killMult } from "./metrics.js";
-import { GOAL_KEYS, weightedValue } from "./score.js";
+import { GOAL_KEYS, weightedValue, goalValue } from "./score.js";
 import { RHO, taskShape, rateThreshold } from "./reroll.js";
 import { markAge, markActive, occOdds, orderByOdds } from "./occupancy.js";
 import { offerLetter, goWhy, rerollWhy, seeSpotsWhy } from "./explain.js";
@@ -41,13 +41,15 @@ export function todayFactor(kph, today, ctx) {
   return out;
 }
 
-// The held offer {slug, kills, done, kind, exp}: its whole reward and bounty points, and the kills still needed.
-// ctx: {catalog, chalRates}. Null for no offer or an unknown creature.
+// The held offer {slug, kills, done, kind, exp, elite}: its whole reward, bounty points and Elite Bounty Points (ebp,
+// 0 unless Elite), and the kills still needed. ctx: {catalog, chalRates}. Null for no offer or an unknown creature.
 export function heldTask(held, diff, ctx) {
   const c = held && ctx.catalog.bySlug[held.slug];
   if (!c) return null;
-  const r = taskReward({ diff, creature: c, kills: held.kills, kind: held.kind, exp: held.exp, chalRates: ctx.chalRates });
-  return { slug: c.slug, it: c, kills: r.kills, left: Math.max(0, r.kills - (Number(held.done) || 0)), reward: r.reward, points: r.points };
+  const r = taskReward({ diff, creature: c, kills: held.kills, kind: held.kind, exp: held.exp, chalRates: ctx.chalRates, elite: !!held.elite });
+  const out = { slug: c.slug, it: c, kills: r.kills, left: Math.max(0, r.kills - (Number(held.done) || 0)), reward: r.reward, points: r.points };
+  if (held.elite) Object.assign(out, { elite: true, ebp: r.ebp });
+  return out;
 }
 
 // What a session of opts.hours at this spot is worth per hour, holding opts.held: the spot's own exp/h, profit/h and
@@ -64,7 +66,10 @@ export function heldTask(held, diff, ctx) {
 // creatures that die here, and the Talisman's damage on the held creature while the bounty lasts (not when the spot's
 // own hunts include some on that bounty logged before bonuses were recorded). killBonus is what they add, as a fraction.
 // nums: spotNumbers(sp). opts: {hours, held, diff, today, travel (spot id → the character's minutes), weekly (open
-// weeklies), killTime (the share of a hunt here spent killing; null for the default)}. ctx: {catalog, chalRates,
+// weeklies), killTime (the share of a hunt here spent killing; null for the default), talismanWeekly (the Bounty
+// Talisman for Weekly Tasks is bought: its loot, damage and double bestiary also count on each open weekly task's
+// creature, not Any Creature, for the share of the session its kills last; once on a creature that is also the held
+// one, open question 6)}. ctx: {catalog, chalRates,
 // entries, bestiaryBonus, talismanLoot, talismanDamage, raidP, expTable, hpTable (slug → hit points: each creature's
 // share of the killing, for the damage bonuses)}.
 export function spotValue(sp, nums, opts, ctx) {
@@ -81,12 +86,22 @@ export function spotValue(sp, nums, opts, ctx) {
     dmgNotes.push(t("{creature} prey +{pct}% damage", { creature: ctx.catalog.bySlug[p.slug] ? ctx.catalog.bySlug[p.slug].name : p.slug, pct: p.pct }));
   });
   const kmPrey = killMult(share, dmg, opts.killTime), td = Number(ctx.talismanDamage) || 0;
+  // The Talisman's open weekly creatures here (with the weekly upgrade): kills left, the held creature counted once.
+  const tWeekly = !opts.talismanWeekly ? [] : (opts.weekly || []).filter((w) => w.key !== ANY_CREATURE && nums.kph[w.key] > 0 && w.rem > 0 && !(held && held.slug === w.key))
+    .map((w) => ({ slug: w.key, left: w.rem }));
+  // The share of the hunting time a task on this creature lasts, at k kills/h: all of it, unless the session finishes it.
+  const onFor = (k, left) => (rate || !(k * Hh > 0) ? 1 : Math.min(1, left / (k * Hh)));
   let km = kmPrey;
   if (td > 0 && held && held.left > 0 && nums.kph[held.slug] > 0 && !(nums.src === "own" && (nums.tasks || []).indexOf(held.slug) !== -1)) {
     const both = Object.assign({}, dmg, { [held.slug]: (dmg[held.slug] || 0) + td }), kmAll = killMult(share, both, opts.killTime), hk = nums.kph[held.slug] * kmAll;
     // Only for the share of the hunting time the bounty is still on.
-    km = kmPrey + (kmAll - kmPrey) * (rate || !(hk * Hh > 0) ? 1 : Math.min(1, held.left / (hk * Hh)));
+    km = kmPrey + (kmAll - kmPrey) * onFor(hk, held.left);
   }
+  // Each weekly creature's damage adds its own gain, for the share of the time its kills last.
+  if (td > 0) tWeekly.forEach((w) => {
+    const kw = killMult(share, Object.assign({}, dmg, { [w.slug]: (dmg[w.slug] || 0) + td }), opts.killTime);
+    km += (kw - kmPrey) * onFor(nums.kph[w.slug] * kw, w.left);
+  });
   if (km > 1) {
     const kph = {};
     Object.keys(nums.kph).forEach((k) => { kph[k] = nums.kph[k] * km; });
@@ -96,6 +111,9 @@ export function spotValue(sp, nums, opts, ctx) {
   const v = { id: sp.id, name: sp.name, src: nums.src, entry: nums.entry, profitStale: !!nums.profitStale, hours: rate ? null : H, huntHours: rate ? null : Hh,
     travelMin: travel, kph: nums.kph, xph: nums.xph, pph: nums.pph, held: null, weekly: [], today: tf.notes,
     parts: { hunt: nums.xph * Hh / H, today: nums.xph * (tf.mult - 1) * Hh / H, held: 0, weekly: 0 } };
+  // On an Elite task the caller passes the Elite numbers (elite.js eliteNums): where they come from, and whether the
+  // profit is still untested for Elite.
+  if (nums.elite) { v.elite = nums.elite; if (nums.profitUntested) v.profitUntested = true; }
   // Loot bonuses raise the loot, not the supplies, so they need the spot's loot/h; without it they aren't counted or named.
   const lootOn = nums.pph != null && nums.lph > 0 && tf.loot > 1;
   v.lootBonus = lootOn ? nums.lph * (tf.loot - 1) * Hh / H : 0;
@@ -108,6 +126,7 @@ export function spotValue(sp, nums, opts, ctx) {
     v.parts.held = held.reward * hf / H;
     bounty = held.points * hf / H;
     v.held = { slug: held.slug, kph: hk, kills: rate ? null : Math.min(held.left, hk * Hh), left: held.left, finishes: !rate && hf >= 1, hoursLeft: held.left / hk };
+    if (held.elite) Object.assign(v.held, { elite: true, ebp: held.ebp * hf / H });
     const tl = Number(ctx.talismanLoot) || 0, logged = nums.src === "own" && (nums.tasks || []).indexOf(held.slug) !== -1;
     if (tl > 0 && nums.pph != null && nums.lph > 0 && !logged) {
       // The share of the hunting time the bounty is still on: all of it, unless the session finishes it.
@@ -117,6 +136,15 @@ export function spotValue(sp, nums, opts, ctx) {
       v.talismanLoot = nums.lph * (expShares(nums.kph, ctx.expTable)[held.slug] || 0) * boost * tl / 100 * on * Hh / H;
     }
   }
+  // The Talisman's more loot on the open weekly creatures (weekly upgrade), while each one's kills last.
+  const tlw = Number(ctx.talismanLoot) || 0;
+  if (tWeekly.length && tlw > 0 && nums.pph != null && nums.lph > 0) {
+    const es = expShares(nums.kph, ctx.expTable);
+    tWeekly.forEach((w) => {
+      const boost = opts.today && opts.today.boosted === w.slug ? BOOSTED_LOOT_MULT : 1;
+      v.talismanLoot += nums.lph * (es[w.slug] || 0) * boost * tlw / 100 * onFor(nums.kph[w.slug], w.left) * Hh / H;
+    });
+  }
   (opts.weekly || []).forEach((w) => {
     const k = w.key === ANY_CREATURE ? allKph(nums.kph) : nums.kph[w.key];
     if (!(k > 0)) return;
@@ -125,18 +153,22 @@ export function spotValue(sp, nums, opts, ctx) {
     v.weekly.push({ key: w.key, name: w.name, kph: k, kills: rate ? null : Math.min(w.rem, k * Hh), left: w.rem, exp: w.exp * f });
   });
   // Charm as metrics counts it for every creature at a spot (a typed bestiary count: each kill left is worth points ÷
-  // kills left, capped at finishing it in the hunting time); the Talisman's double bestiary only for the held creature.
+  // kills left, capped at finishing it in the hunting time); the Talisman's double bestiary only for the held creature
+  // (and the open weekly ones with the weekly upgrade).
   let charm = 0;
   const bonus = Number(ctx.bestiaryBonus) || 0, raidP = ctx.raidP;
   Object.keys(nums.kph).forEach((key) => {
     const o = ctx.catalog.bySlug[key];
     if (!o) return;
     const k = nums.kph[key], rec = ctx.entries[key] || {}, b = bestiaryOf(o);
-    charm += bestiaryRate(o, rec, k * (held && key === held.slug ? 1 + bonus / 100 : 1), rate ? 1 : Hh);
+    const tal = (held && key === held.slug) || tWeekly.some((w) => w.slug === key);
+    charm += bestiaryRate(o, rec, k * (tal ? 1 + bonus / 100 : 1), rate ? 1 : Hh);
     if (!rec.wardenDone && !o.r && raidP > 0) charm += k * raidP * (rec.bestiaryDone ? RAID.wardenShareDone : RAID.wardenShare) * b.warden;
   });
   v.m = { xp: v.parts.hunt + v.parts.today + v.parts.held + v.parts.weekly, profit: nums.pph != null ? nums.pph * Hh / H + v.lootBonus + v.talismanLoot : null,
     charm: charm * Hh / H, bounty };
+  // Elite Bounty Points per hour, only on an Elite task (a metric without it scores it as 0).
+  if (v.held && v.held.elite) v.m.elite = v.held.ebp;
   return v;
 }
 
@@ -167,7 +199,7 @@ export function scaleSpots(values, { weights: w, model }) {
   let best = 0;
   keys.forEach((k) => {
     max[k] = pooled ? model.max[k] : 0;
-    if (!pooled) values.forEach((x) => { if (x.m[k] != null) max[k] = Math.max(max[k], Math.abs(x.m[k])); });
+    if (!pooled) values.forEach((x) => { const a = goalValue(x.m, k); if (a != null) max[k] = Math.max(max[k], Math.abs(a)); });
   });
   values.forEach((x) => { x.v = keys.length ? weightedValue(x.m, w, keys, max) : null; if (x.v != null && x.v > best) best = x.v; });
   const ref = pooled ? model.best : best;
@@ -187,18 +219,21 @@ export function spotScores(values, scale) {
 // The board's offers in the task pool, plus the held offer if it isn't one of them. The held one carries its progress
 // (kills done). Each: {key, i (board position, -1 for the held one off the board), slug, name, kills, kind, exp, done,
 // held}.
-export function planOffers(board, held, diff, catalog) {
-  const out = [];
+// opts.compareElite (Winter Update 2026): each board offer also as the other Elite setting (key "o<i>e", flipped: true),
+// so a spot's option is the better of the two; the active bounty's Elite setting is fixed and never flipped.
+export function planOffers(board, held, diff, catalog, opts) {
+  const out = [], both = !!(opts && opts.compareElite);
   (board || []).forEach((o, i) => {
     const c = o && (o.slug ? catalog.bySlug[o.slug] : catalog.byName[norm(o.name || "")]);
     if (!c || !creatureInPool(c, diff)) return;
-    out.push({ key: "o" + i, i, slug: c.slug, name: c.name, kills: o.kills, kind: o.kind, exp: o.exp, done: 0, held: false });
+    out.push({ key: "o" + i, i, slug: c.slug, name: c.name, kills: o.kills, kind: o.kind, exp: o.exp, elite: !!o.elite, done: 0, held: false });
+    if (both) out.push({ key: "o" + i + "e", i, slug: c.slug, name: c.name, kills: o.kills, kind: o.kind, exp: o.exp, elite: !o.elite, flipped: true, done: 0, held: false });
   });
   const h = held && catalog.bySlug[held.slug];
   if (h) {
-    const on = out.filter((o) => o.slug === h.slug && (!o.kills || !held.kills || Number(o.kills) === Number(held.kills)))[0];
-    if (on) { on.held = true; on.done = Number(held.done) || 0; if (!on.kills) on.kills = held.kills; }
-    else out.push({ key: "held", i: -1, slug: h.slug, name: h.name, kills: held.kills, kind: held.kind, exp: held.exp, done: Number(held.done) || 0, held: true });
+    const on = out.filter((o) => !o.flipped && o.slug === h.slug && (!o.kills || !held.kills || Number(o.kills) === Number(held.kills)))[0];
+    if (on) { on.held = true; on.done = Number(held.done) || 0; on.elite = !!held.elite; if (!on.kills) on.kills = held.kills; }
+    else out.push({ key: "held", i: -1, slug: h.slug, name: h.name, kills: held.kills, kind: held.kind, exp: held.exp, elite: !!held.elite, done: Number(held.done) || 0, held: true });
   }
   return out;
 }
@@ -249,12 +284,13 @@ export function planOptions({ index, offers, hours, team, inLens, valueAt, scale
 // "Where should I hunt right now?" as steps. Options (planOptions' result) run best first, skipping spots marked taken
 // lately, until one is worth less than a reroll; spots marked free lately move to the front. The chain then ends with
 // Reroll, or with no tokens, Hunt.
-// ctx: {diff, now (ms), marks (spot id → {state, at}), tokens (0..TOKEN_CAP), tokensUnknown (rerolls left never set),
+// ctx: {diff, now (ms), marks (spot id → {state, at}), tokens (0..tokenCap), tokenCap (10, or 20 with the upgrade; 10 when missing),
+// rarityNote (the character plays since the Winter Update 2026: the reroll's Why? says skipped creatures come back rarer), tokensUnknown (rerolls left never set),
 // hpd (hours per day), solve(model, hpd) → reroll plan, occupancy (counts, optional), world, markMinutes}.
 // Returns {steps [{kind, text, why, ...}], notes, options, chosen, skipped, cutoff, tokens, hours, pct, pool}.
 export function planChain(po, ctx) {
   const now = ctx.now, marks = ctx.marks || {}, unknown = !!ctx.tokensUnknown;
-  const tokens = Math.max(0, Math.min(TOKEN_CAP, Math.floor(ctx.tokens)));
+  const tokens = Math.max(0, Math.min(ctx.tokenCap || TOKEN_CAP.base, Math.floor(ctx.tokens)));
   const options = po.options, offers = po.offers, sc = po.sc, worth = po.worth, H = po.hours, pct = sc.pct;
 
   // The reroll threshold for each option, on the same scale. Hunting the held task's creature is the Take decision for
@@ -283,9 +319,10 @@ export function planChain(po, ctx) {
 
   // The active bounty, when one is picked (planOffers marks it held); otherwise the offers being chosen from.
   const active = offers.filter((o) => o.held)[0] || null;
-  const t = ctx.t || EN, steps = [], why = { sc, pct, tokens, options, chosen, order: keep, offers, worth, now, active, t };
+  const t = ctx.t || EN, steps = [], why = { sc, pct, tokens, options, chosen, order: keep, offers, worth, now, active, t, rarityNote: !!ctx.rarityNote };
   if (active && Number(active.kills) > 0 && active.done >= Number(active.kills)) steps.push({ kind: "finish", offer: active, text: t("Claim {creature}’s task reward", { creature: active.name }),
-    why: t("No kills left. Claiming it pays the reward, {points} bounty points and a reroll token; then choose from new offers.", { points: TASK[ctx.diff].points * kindMult(active.kind) }) });
+    why: active.elite ? t("No kills left. Claiming it pays the reward, {points} bounty points, {ebp} Elite Bounty Points and a reroll token; then choose from new offers.", { points: TASK[ctx.diff].points * kindMult(active.kind), ebp: eliteBountyPoints(ctx.diff, active.kind) })
+      : t("No kills left. Claiming it pays the reward, {points} bounty points and a reroll token; then choose from new offers.", { points: TASK[ctx.diff].points * kindMult(active.kind) }) });
   if (tokens === 0 && !unknown) steps.push({ kind: "claim", text: t("Claim your daily reroll token if you haven’t today, then re-plan"),
     why: t("You have no reroll tokens left. Each day gives one to claim, and each finished bounty gives another.") });
   chosen.forEach((o, n) => {

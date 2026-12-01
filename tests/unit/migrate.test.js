@@ -165,3 +165,17 @@ test("actions: the migration over a db, then restores of version 2 and 3 files i
   assert.ok(all["hunts/mine"] && !all["hunts/dup"]);
   assert.throws(() => act.restoreBackup({}, AT), /bad/);
 });
+
+test("backups carry the Winter Update 2026 fields as stored, and older files restore without them", () => {
+  const profile = { vocation: EK, level: 700, bountyUpgrades: { weeklyTalisman: true, doubleTokenCap: true }, ebp: 2600 };
+  const planner = { state: { bounty: { difficulty: "master", tokens: 17, mode: "active", offers: [], active: { slug: "gorerilla", kills: 400, killsLeft: 400, kind: "platinum", elite: true } } } };
+  const bk = { app: BACKUP_APP, version: 3, characters: { a: { profile, planner, sessions: {} } }, hunts: { h1: { hours: 1, kills: [], task: "gorerilla", elite: true } }, spots: {} };
+  const writes = Object.fromEntries(backupWrites(bk));
+  assert.deepEqual(writes["profiles/a"], profile);
+  assert.deepEqual(writes["profiles/a/planner/state"].bounty.active, planner.state.bounty.active);
+  // The shared hunts restore through mergeHunts (above); the flag is part of the hunt as stored.
+  assert.equal(readHunts(docsOf({ h1: bk.hunts.h1 }))[0].elite, true);
+  // A version 2 file from before the update: nothing new, and it still restores.
+  const old = { app: BACKUP_APP, version: 2, characters: { a: { profile: { vocation: EK, level: 600 }, sessions: { s1: { hours: 1, kills: [] } } } } };
+  assert.deepEqual(backupWrites(old).map((w) => w[0]), ["profiles/a", "profiles/a/sessions/s1"]);
+});

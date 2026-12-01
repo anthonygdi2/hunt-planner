@@ -2,7 +2,7 @@
 // steps answering "where should I hunt right now?"; Hunting now; the Taken spots. On desktop the chips and editor are
 // a left column and the steps the right.
 import { h } from "../dom.js";
-import { segmented, stepper, selectField, badges } from "../components.js";
+import { segmented, stepper, selectField, badges, switchCtl } from "../components.js";
 import { t } from "../../app/lang.js";
 
 // A chip: set (label and value), not set (dashed "+ label"), open (aria-expanded).
@@ -37,8 +37,6 @@ const nextOnEnter = (e) => {
 };
 const textInput = (id, label, value, onCommit, opts) => h("label", { class: "hp-field" }, label,
   h("input", Object.assign({ id, class: "hp-input", value: value == null ? "" : String(value), onChange: (e) => onCommit(e.target.value), onKeydown: nextOnEnter }, opts || {})));
-// Silver and Gold are the game's names for the board's bonus offers.
-const kinds = () => [{ value: "normal", label: t("Normal") }, { value: "silver", label: "Silver" }, { value: "gold", label: "Gold" }];
 
 // The bounty difficulties compared: what to do, then a table per difficulty under Compare difficulties.
 function difficultyAdvice(a) {
@@ -60,18 +58,22 @@ function oddsSection(v, on) {
     h("p", { id: "odds-line", class: "hp-p hp-small" }, v.line),
     h("div", { class: "hp-grid2" },
       textInput("odds-silver", t("Silver (%)"), v.silver, (x) => on.odds({ silver: x }), { inputmode: "decimal" }),
-      textInput("odds-gold", t("Gold (%)"), v.gold, (x) => on.odds({ gold: x }), { inputmode: "decimal" })),
+      textInput("odds-gold", t("Gold (%)"), v.gold, (x) => on.odds({ gold: x }), { inputmode: "decimal" }),
+      textInput("odds-platinum", t("Platinum (%)"), v.platinum, (x) => on.odds({ platinum: x }), { inputmode: "decimal" })),
     h("p", { id: "odds-logged", class: "hp-p hp-small hp-muted" }, v.logged),
+    h("p", { id: "odds-rarity", class: "hp-p hp-caption" }, v.rarityNote),
     v.slots ? h("p", { id: "odds-slots", class: "hp-p hp-small hp-muted" }, v.slots) : null,
     v.typed ? h("button", { id: "odds-follow", type: "button", class: "hp-btn", onClick: on.followLog }, t("Follow my log")) : null);
 }
 
 // The Bounty editor: difficulty and tokens, then the three offers while choosing, or the active bounty; in Advanced
 // mode, Log this board and the Silver and Gold odds.
-// view: app/views.js bountyView. on: {difficulty(d), tokens(n), offer(i, patch), pick(i), active(patch), finished(), rerolled(), lists(),
+// view: app/views.js bountyView. on: {difficulty(d), tokens(n), offer(i, patch), pick(i), active(patch), finished(), rerolled(), lists(), compareElite(on),
 // logBoard(), odds(patch), followLog(), done()}.
 export function bountyEditor(view, on) {
-  const KINDS = kinds();
+  const KINDS = view.kinds;
+  // Elite (Winter Update 2026): set on the board before picking; fixed in game once the task starts.
+  const elite = (id, label, on, onToggle) => h("div", { class: "hp-row" }, h("span", null, h("b", null, t("Elite"))), switchCtl({ id, label, on, onToggle }));
   const offerCard = (o) => h("div", { class: "hp-offer", role: "group", "aria-label": t("Offer {letter}", { letter: o.letter }) },
     h("div", { class: "hp-offer-top" }, h("span", { class: "hp-letter", "aria-hidden": "true" }, o.letter),
       textInput("offer-" + o.i + "-name", t("Offer {letter}: creature", { letter: o.letter }), o.name, (v) => on.offer(o.i, { name: v }), { list: "bounty-names", autocomplete: "off" })),
@@ -79,6 +81,7 @@ export function bountyEditor(view, on) {
     h("div", { class: "hp-offer-row" },
       textInput("offer-" + o.i + "-kills", t("Kills needed"), o.kills, (v) => on.offer(o.i, { kills: v }), { inputmode: "numeric" }),
       segmented({ label: t("Offer {letter} kind", { letter: o.letter }), options: KINDS, value: o.kind, onPick: (k) => on.offer(o.i, { kind: k }) })),
+    elite("offer-" + o.i + "-elite", t("Offer {letter} Elite", { letter: o.letter }), o.elite, (v) => on.offer(o.i, { elite: v })),
     o.showExp ? textInput("offer-" + o.i + "-exp", t("Reward exp (Challenging creatures differ)"), o.exp, (v) => on.offer(o.i, { exp: v }), { inputmode: "numeric" }) : null,
     h("button", { id: "offer-" + o.i + "-pick", type: "button", class: "hp-btn", disabled: !o.canPick, onClick: () => on.pick(o.i) }, t("Picked {letter}", { letter: o.letter })));
   const a = view.active;
@@ -89,6 +92,7 @@ export function bountyEditor(view, on) {
       textInput("active-kills", t("Kills needed"), a.kills, (v) => on.active({ kills: v }), { inputmode: "numeric" }),
       textInput("active-left", t("Kills left"), a.killsLeft, (v) => on.active({ killsLeft: v }), { inputmode: "numeric" })),
     segmented({ label: t("Active bounty kind"), options: KINDS, value: a.kind, onPick: (k) => on.active({ kind: k }) }),
+    elite("active-elite", t("Active bounty Elite"), a.elite, (v) => on.active({ elite: v })),
     a.showExp ? textInput("active-exp", t("Reward exp (Challenging creatures differ)"), a.exp, (v) => on.active({ exp: v }), { inputmode: "numeric" }) : null,
     h("div", { class: "hp-grid2" },
       h("button", { id: "bounty-finished", type: "button", class: "hp-btn", onClick: on.finished }, t("Finished it (+1)")),
@@ -97,14 +101,18 @@ export function bountyEditor(view, on) {
     h("div", { class: "hp-editor-head" }, h("h3", { class: "hp-panel-title" }, t("Bounty")), h("p", { class: "hp-p hp-small hp-muted" }, view.intro)),
     h("div", { class: "hp-inline" },
       h("label", { class: "hp-field" }, t("Difficulty"), h("select", { id: "bounty-diff", class: "hp-select", onChange: (e) => on.difficulty(e.target.value) },
-        view.difficulties.map((d) => h("option", { value: d.value, selected: d.value === view.difficulty }, d.label)))),
-      h("div", { class: "hp-field" }, t("Reroll tokens"), stepper({ id: "bounty-tokens", label: t("Reroll tokens"), value: view.tokens, min: 0, max: 10, onSet: on.tokens }),
+        view.difficulties.map((d) => h("option", { value: d.value, selected: d.value === view.difficulty, disabled: d.disabled }, d.label)),
+        view.diffNote ? h("span", { id: "bounty-diff-note", class: "hp-caption warn" }, view.diffNote) : null)),
+      h("div", { class: "hp-field" }, t("Reroll tokens"), stepper({ id: "bounty-tokens", label: t("Reroll tokens"), value: view.tokens, min: 0, max: view.tokenCap, onSet: on.tokens }),
         view.tokensNote ? h("span", { id: "bounty-tokens-note", class: "hp-caption warn" }, view.tokensNote) : null)),
     view.advice ? difficultyAdvice(view.advice) : null,
     h("div", { class: "hp-lists-line" }, h("span", { class: "hp-small" }, view.lists),
       h("button", { id: "bounty-lists", type: "button", class: "hp-linkbtn", onClick: on.lists }, t("Edit lists"))),
     h("datalist", { id: "bounty-names" }, view.suggestions.map((n) => h("option", { value: n }))),
-    view.mode === "active" ? activeCard : [view.offers.map(offerCard),
+    view.mode === "active" ? activeCard : [h("p", { id: "bounty-elite-note", class: "hp-p hp-caption" }, view.eliteNote),
+      h("div", { class: "hp-row" }, h("span", null, h("b", null, t("Compare Elite")), h("br"), h("span", { class: "hp-caption" }, t("The plan values each offer with and without Elite and says which to pick."))),
+        switchCtl({ id: "bounty-compare-elite", label: t("Compare Elite"), on: view.compareElite, onToggle: on.compareElite })),
+      view.offers.map(offerCard),
       view.odds && view.odds.board ? h("div", { class: "hp-field" },
         h("button", { id: "bounty-log", type: "button", class: "hp-btn", disabled: !view.odds.board.canLog, onClick: on.logBoard }, t("Log this board")),
         h("span", { id: "bounty-log-note", class: "hp-caption", "aria-live": "polite" }, view.odds.board.text)) : null,

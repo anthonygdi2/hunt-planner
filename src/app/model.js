@@ -1,19 +1,21 @@
 // The app's model of one character at one moment: compute()'s result plus the functions screens and view models need
 // on top of it (numbers per creature, the reroll model, weekly tasks, the planner). Everything is a function of the
 // state, the derived values and `now`, so the same model backs the screens, the view models and the golden capture.
-import { VOCATIONS, SLOTS, DIFFICULTIES } from "../data/rules.js";
+import { VOCATIONS, SLOTS, DIFFICULTIES, tokenCap as capOf } from "../data/rules.js";
 import { compute, ownHunts } from "./compute.js";
-import { readSources, readSettings, readGoal, readBounty, readOfferOdds, readOfferLog, readTalisman } from "../store/schema.js";
+import { readSources, readSettings, readGoal, readBounty, readOfferOdds, readOfferLog, readTalisman, readBountyUpgrades, readEbp, readCompareElite } from "../store/schema.js";
 import { norm } from "../core/text.js";
 import { effective } from "../core/numbers.js";
 import { metrics } from "../core/metrics.js";
-import { poolModel as corePoolModel, readReroll, solvePlan, planKey, commonMax, blendedOdds } from "../core/reroll.js";
+import { poolModel as corePoolModel, readReroll, solvePlan, planKey, commonMax, blendedOdds, loggedOdds } from "../core/reroll.js";
 import { compareDifficulties } from "../core/difficulty.js";
 import { scoringWeights } from "../core/score.js";
-import { weeklyBonus as coreWeeklyBonus, serverDay } from "../core/weekly.js";
+import { weeklyBonus as coreWeeklyBonus, serverDay, ANY_CREATURE } from "../core/weekly.js";
 import { weeklyState, weeklyTaskRows, openWeeklyTasks } from "./weekly.js";
 import { spotIndex as coreSpotIndex, spotNumbers, lensCheck as coreLensCheck, huntCheck } from "../core/spots.js";
 import { noNumsWhy as coreNoNumsWhy } from "../core/explain.js";
+import { eliteNums, eliteHuntsAt, eliteRec } from "../core/elite.js";
+import { spotRates } from "../core/rates.js";
 import { heldTask as coreHeldTask, spotValue as coreSpotValue, scaleSpots, spotScores as coreSpotScores, planOffers as corePlanOffers,
   planOptions as corePlanOptions, planChain as corePlanChain, todayFactor as coreTodayFactor, preyAdvice as corePreyAdvice } from "../core/plan.js";
 import { GOAL_KEYS } from "../core/score.js";
@@ -45,23 +47,34 @@ export function makeModel(state, derived, now, opts) {
   const lockedFor = (c) => { const ml = minLevelFor(c), lvl = Number(p.level) || 0; return !!(ml && lvl && lvl < ml); };
   const ratingOf = (c) => { const r = entries[c.slug]; return (r && r.rating) || null; };
   const eff = (c) => effective(entries[c.slug], d.derived[c.slug]);
-  const metricsFor = (c, rec, diff, kills, mult, rewardExp) => metrics(c, rec, Object.assign(d.ctx(diff), { kills, mult, rewardExp }));
+  // elite: the metrics on an Elite task (rec turned into its Elite numbers: the creature's Elite hunts, else the estimate).
+  const metricsFor = (c, rec, diff, kills, mult, rewardExp, elite) => {
+    const cx = d.ctx(diff);
+    if (elite) rec = eliteRec(rec, c.slug, { own: d.eliteDerived[c.slug] ? effective(null, d.eliteDerived[c.slug]) : null, spotKph: cx.spotKph, expTable: state.expTable });
+    return metrics(c, rec, Object.assign(cx, { kills, mult, rewardExp, elite: !!elite }));
+  };
   const boardDiff = () => (state.difficulty === "all" ? "master" : state.difficulty);
-  // The bounty (store readBounty): difficulty, reroll tokens, offers or the active bounty. Tokens never set are assumed
-  // (ASSUMED_TOKENS, with assumed: true), so the plan still weighs a reroll until the player sets theirs.
+  // The Elite Bounty Points shop's upgrades the character bought, and its Elite Bounty Points (null when not typed).
+  const upgrades = () => Object.assign(readBountyUpgrades(p), { ebp: readEbp(p) });
+  // The character's reroll token cap: 10, or 20 with the Double Reroll Token Cap.
+  const tokenCap = () => capOf(readBountyUpgrades(p).doubleTokenCap);
+  // The bounty (store readBounty): difficulty, reroll tokens (at most the cap), offers or the active bounty. Tokens never
+  // set are assumed (ASSUMED_TOKENS, with assumed: true), so the plan still weighs a reroll until the player sets theirs.
   const bounty = () => {
     const b = readBounty(plState, p, { known: (s) => !!catalog.bySlug[s], slugOf: (name) => { const c = catalog.byName[norm(name || "")]; return c ? c.slug : null; } });
-    return Object.assign(b, b.tokens == null ? { tokens: ASSUMED_TOKENS, assumed: true } : { assumed: false });
+    return Object.assign(b, b.tokens == null ? { tokens: ASSUMED_TOKENS, assumed: true, cap: tokenCap(), level: Number(p.level) || null, compareElite: readCompareElite(p) }
+      : { tokens: Math.min(b.tokens, tokenCap()), assumed: false, cap: tokenCap(), level: Number(p.level) || null, compareElite: readCompareElite(p) });
   };
   // Reroll settings: tokens from the bounty; hours per day and the unknown-creature assumption from the profile.
-  const rerollSettings = () => { const b = bounty(); return readReroll(Object.assign({}, p.reroll, { left: b.tokens })); };
+  const rerollSettings = () => { const b = bounty(); return readReroll(Object.assign({}, p.reroll, { left: b.tokens }), tokenCap()); };
   // Silver and Gold: the character's own odds (typed), else the guess blended with its logged offers (n of them; 0:
   // the guess as it is); the logged offers.
   const offerOdds = () => {
     const o = readOfferOdds(p.offerOdds);
     if (o) return { odds: o, typed: true, n: 0 };
     const b = blendedOdds(readOfferLog(p.rewardObs));
-    return { odds: { silver: b.silver, gold: b.gold }, typed: false, n: b.n };
+    // Platinum only once the log has one (its share starts at 0%: decision of 2026-12-01).
+    return { odds: Object.assign({ silver: b.silver, gold: b.gold }, b.platinum > 0 ? { platinum: b.platinum } : {}), typed: false, n: b.n };
   };
   const offerLog = () => readOfferLog(p.rewardObs);
   // Whether the board's three offers are the last three logged for its difficulty (a board is logged once).
@@ -74,9 +87,9 @@ export function makeModel(state, derived, now, opts) {
   const poolArgs = (diff) => {
     const sl = slots();
     return { weights: weights(), preferred: sl.preferred, unwanted: sl.unwanted, unknown: rerollSettings().unknown,
-      odds: offerOdds().odds,
+      odds: offerOdds().odds, elite: readCompareElite(p),
       pool: catalog.poolOf(diff).map((c) => ({ it: c, e: eff(c), blocked: ratingOf(c) === "X" || lockedFor(c) })),
-      metricsFor: (it, e, kills, mult) => metricsFor(it, e, diff, kills, mult) };
+      metricsFor: (it, e, kills, mult, elite) => metricsFor(it, e, diff, kills, mult, null, elite) };
   };
   const poolModel = (diff) => {
     if (!(diff in poolModels)) poolModels[diff] = corePoolModel(diff, poolArgs(diff));
@@ -91,15 +104,15 @@ export function makeModel(state, derived, now, opts) {
     const scale = commonMax(own), models = {}, set = rerollSettings(), b = bounty(), diffs = cache.diffs || (cache.diffs = {});
     DIFFICULTIES.forEach((x, i) => { models[x] = own[i] && corePoolModel(x, Object.assign(poolArgs(x), { scale })); });
     const solve = (m) => {
-      const key = planKey(m, set.hpd), c = diffs[m.diff];
-      if (!c || c.key !== key) diffs[m.diff] = { key, plan: solvePlan(m, set.hpd) };
+      const key = planKey(m, set.hpd, tokenCap()), c = diffs[m.diff];
+      if (!c || c.key !== key) diffs[m.diff] = { key, plan: solvePlan(m, set.hpd, tokenCap()) };
       return diffs[m.diff].plan;
     };
     return (compared = compareDifficulties(models, solve, { tokens: set.left, current: b.difficulty, active: b.mode === "active" && !!b.active }));
   };
   const rerollPlan = (model, hpd) => {
-    const key = planKey(model, hpd);
-    if (cache.key !== key) { cache.key = key; cache.plan = solvePlan(model, hpd); }
+    const key = planKey(model, hpd, tokenCap());
+    if (cache.key !== key) { cache.key = key; cache.plan = solvePlan(model, hpd, tokenCap()); }
     return cache.plan;
   };
   // The offers being chosen from (none once a bounty is picked), as {slug, name, kills, kind, exp}.
@@ -121,7 +134,7 @@ export function makeModel(state, derived, now, opts) {
     const a = bounty().active;
     if (!a || bounty().mode !== "active") return null;
     const kills = a.kills || a.killsLeft;
-    return { slug: a.slug, kills, done: kills != null && a.killsLeft != null ? kills - a.killsLeft : 0, killsLeft: a.killsLeft, kind: a.kind, exp: a.exp };
+    return { slug: a.slug, kills, done: kills != null && a.killsLeft != null ? kills - a.killsLeft : 0, killsLeft: a.killsLeft, kind: a.kind, exp: a.exp, ...(a.elite ? { elite: true } : {}) };
   };
   const today = () => {
     // The boosted creature changes at every server save, so yesterday's entry doesn't count.
@@ -146,17 +159,41 @@ export function makeModel(state, derived, now, opts) {
   // Which creature to put Prey on at a spot, and what the biggest Prey of each kind adds there.
   const preyAdvice = (sp) => corePreyAdvice(spotNums(sp), { expTable: state.expTable, hpTable: state.hpTable }, killTime(sp));
   const tal = readTalisman(p);
+  // A spot's numbers on an Elite task on slug (core/elite.js): its Elite hunts on that creature when the character logged
+  // any there, else the estimate. active: the task is already picked, so its Elite setting is fixed: untested profit
+  // then stays the spot's normal profit (flagged), as there's nothing to choose; for an offer it stays untested (null).
+  const eliteSpotNums = (sp, nums, slug, active) => {
+    const hunts = eliteHuntsAt(sp.sessions, slug);
+    const own = hunts.length ? spotRates(hunts, catalog, () => sp.id, p.xpMode === "xp" ? "xp" : "rawXp", state.expTable, () => killTime(sp), state.hpTable)[sp.id] : null;
+    const en = eliteNums(nums, slug, { own, expTable: state.expTable });
+    return en && en.profitUntested && active ? Object.assign({}, en, { pph: en.normalPph, lph: nums.lph }) : en;
+  };
   const spotValue = (sp, o) => {
     o = o || {};
-    const nums = spotNums(sp);
+    let nums = spotNums(sp);
     if (!nums) return null;
-    return coreSpotValue(sp, nums, { hours: o.hours, held: o.held, diff: o.diff || boardDiff(), today: o.today, travel: o.travel, weekly: o.weekly || openWeeklies(), killTime: killTime(sp) },
+    if (o.held && o.held.elite) nums = eliteSpotNums(sp, nums, o.held.slug, !!o.held.held) || nums;
+    return coreSpotValue(sp, nums, { hours: o.hours, held: o.held, diff: o.diff || boardDiff(), today: o.today, travel: o.travel, weekly: o.weekly || openWeeklies(), killTime: killTime(sp), talismanWeekly: readBountyUpgrades(p).weeklyTalisman },
       { catalog, chalRates: chalRates(), entries, bestiaryBonus: tal.bestiary, talismanLoot: tal.loot, talismanDamage: tal.damage, raidP: d.raidP, expTable: state.expTable, hpTable: state.hpTable, t });
   };
   const scaleArgs = (diff) => { const w = weights(); return { weights: w, model: GOAL_KEYS.some((k) => w[k] > 0) ? poolModel(diff) : null }; };
   const plScale = (values, diff) => scaleSpots(values, scaleArgs(diff));
   const spotScores = (values, diff) => coreSpotScores(values, scaleArgs(diff || boardDiff()));
-  const planOffers = (board, h, diff) => corePlanOffers(board, h, diff, catalog);
+  const planOffers = (board, h, diff) => corePlanOffers(board, h, diff, catalog, { compareElite: readCompareElite(p) });
+  // Whether Elite points matter to this character yet (the goal mixer shows their weight): weighed already, an Elite
+  // offer or task now, a hunt it logged on an Elite task, or a shop upgrade not bought yet (decision of 2026-12-01).
+  // With the Bounty Talisman for Weekly Tasks: the open weekly tasks' creatures (not Any Creature) among kills
+  // ([{slug}], all of them when not given), which the Talisman applies to; none without the upgrade.
+  const talismanWeekly = (kills) => {
+    if (!readBountyUpgrades(p).weeklyTalisman) return [];
+    const open = openWeeklies().map((w) => w.key).filter((k) => k !== ANY_CREATURE && catalog.bySlug[k]);
+    return kills ? open.filter((k) => kills.some((x) => x.slug === k)) : open;
+  };
+  const eliteRelevant = () => {
+    const b = bounty(), u = readBountyUpgrades(p);
+    return readGoal(p).elite > 0 || (b.active && b.active.elite) || b.offers.some((o) => o.elite) || !u.weeklyTalisman || !u.doubleTokenCap
+      || ownHunts(state.sessions || [], state.pid).some((x) => x.elite);
+  };
   const lensCheck = (sp, lens) => coreLensCheck(sp, lens, { level: p.level, vocation, otherOn });
   const noNumsWhy = (sp) => coreNoNumsWhy(sp, { level: p.level, vocation, refOn, otherOn, t });
   const planOptions = (o) => {
@@ -173,7 +210,7 @@ export function makeModel(state, derived, now, opts) {
   const planChain = (o) => {
     o = o || {};
     const set = rerollSettings(), po = planOptions(o);
-    return corePlanChain(po, { t, diff: po.diff, now: o.now != null ? o.now : now, marks: o.marks, tokens: o.tokens != null ? o.tokens : set.left,
+    return corePlanChain(po, { t, diff: po.diff, now: o.now != null ? o.now : now, marks: o.marks, tokens: o.tokens != null ? o.tokens : set.left, tokenCap: tokenCap(), rarityNote: loggedOdds(offerLog()).nNew > 0,
       tokensUnknown: o.tokensUnknown, hpd: set.hpd, solve: rerollPlan, occupancy: o.occupancy, world: o.world, markMinutes: settings.takenMinutes });
   };
   // The planner's own context for planChain and planOptions: its saved session length, difficulty, held offer, today's
@@ -182,7 +219,7 @@ export function makeModel(state, derived, now, opts) {
   const plannerCtx = (extra) => Object.assign({ hours: plState.fixedHours, tokensUnknown: !rerollSettings().hasLeft, diff: bounty().difficulty, held: held(), today: today(),
     travel: plState.travel, blocked: plState.noAccess, occupancy: pl.occupancy, world: settings.world }, extra || {});
 
-  return { derived: d, now, sources, settings, bounty, weights, chalRates, slots, minLevelFor, lockedFor, ratingOf, eff, metricsFor, boardDiff, rerollSettings, offerOdds, offerLog, boardLogged, poolModel, rerollPlan, difficultyCompare,
+  return { derived: d, now, sources, settings, bounty, weights, chalRates, slots, minLevelFor, lockedFor, ratingOf, eff, metricsFor, boardDiff, upgrades, tokenCap, talismanWeekly, eliteRelevant, rerollSettings, offerOdds, offerLog, boardLogged, poolModel, rerollPlan, difficultyCompare,
     boardOffers, weekly, weeklyRows, openWeeklies, weeklyBonus, held, today, todayFactor, spotIndex, spotNums, heldTask, spotValue, plScale, spotScores,
     planOffers, lensCheck, noNumsWhy, planOptions, planChain, plannerCtx, preyAdvice };
 }

@@ -58,6 +58,16 @@ test("characters page: what it shows", () => {
   assert.deepEqual([...document.querySelectorAll(".hp-credits a")].map((x) => x.getAttribute("href")).slice(-2),
     ["https://github.com/anthonygdi2/hunt-planner", "https://github.com/anthonygdi2/hunt-planner/issues"], "source code and issues");
   assert.match(document.body.textContent, /Not adjusted to you yet/);
+  // The Elite Bounty Points shop (Winter Update 2026): both upgrades off, no balance, unless set.
+  assert.equal($("#ebp-weekly").getAttribute("aria-checked"), "false");
+  assert.equal($("#ebp-cap").getAttribute("aria-checked"), "false");
+  assert.equal($("#ebp-balance").value, "");
+  const p = Object.assign({}, STATE.profiles[STATE.pid], { bountyUpgrades: { weeklyTalisman: true, doubleTokenCap: "yes" }, ebp: 2600 });
+  const $2 = mount(characters.render(charactersPageView(Object.assign({}, STATE, { profiles: Object.assign({}, STATE.profiles, { [STATE.pid]: p }) }), null), { armed: false, status: "" }, new Proxy({}, { get: () => () => {} })));
+  assert.equal($2("#ebp-weekly").getAttribute("aria-checked"), "true");
+  assert.equal($2("#ebp-cap").getAttribute("aria-checked"), "false", "only true turns an upgrade on");
+  assert.equal($2("#ebp-balance").value, "2600");
+  assert.match(document.body.textContent, /Up to 20 reroll tokens instead of 10\./);
 });
 
 test("characters page: each control calls its action", () => {
@@ -77,12 +87,16 @@ test("characters page: each control calls its action", () => {
   $("#ch-bonus").value = "25"; $("#ch-bonus").dispatchEvent(new dom.window.Event("change"));
   $("#ch-damage").value = "11"; $("#ch-damage").dispatchEvent(new dom.window.Event("change"));
   $("#ch-leech").value = "3"; $("#ch-leech").dispatchEvent(new dom.window.Event("change"));
+  $("#ebp-weekly").click();
+  $("#ebp-cap").click();
+  $("#ebp-balance").value = "1200"; $("#ebp-balance").dispatchEvent(new dom.window.Event("change"));
   $("#ch-delete").click();
   $("#bk-download").click();
   assert.deepEqual(s.calls, [
     ["switchCharacter", "b"], ["add"], ["setSources", { reference: true, otherVocation: true, older: true }],
     ["setSources", { reference: false, otherVocation: false, older: false }], ["setAdvanced", true], ["setTheme", "light"],
-    ["update", { name: "Knighty" }], ["update", { level: 616 }], ["setTakenMinutes", 120], ["talisman", { loot: "15" }], ["talisman", { bestiary: "25" }], ["talisman", { damage: "11" }], ["talisman", { leech: "3" }], ["arm", true], ["download"]]);
+    ["update", { name: "Knighty" }], ["update", { level: 616 }], ["setTakenMinutes", 120], ["talisman", { loot: "15" }], ["talisman", { bestiary: "25" }], ["talisman", { damage: "11" }], ["talisman", { leech: "3" }],
+    ["upgrade", "weeklyTalisman", true], ["upgrade", "doubleTokenCap", true], ["ebp", "1200"], ["arm", true], ["download"]]);
   // Armed: the same button deletes.
   $ = mount(characters.render(charactersPageView(STATE, null), { armed: true, status: "Backup saved." }, on));
   assert.equal($("#ch-delete").textContent, "Tap again to delete Main EK. Its logged hunts stay for your other characters.", "deleting keeps the hunts, and says so");
@@ -93,6 +107,7 @@ test("characters page: each control calls its action", () => {
   mount(characters.render(charactersPageView(Object.assign({}, STATE, { canWrite: false }), null), { armed: false, status: "" }, on));
   assert.equal(document.querySelector("#ch-name").disabled, true);
   assert.equal(document.querySelector("#src-ref").disabled, true);
+  assert.equal(document.querySelector("#ebp-cap").disabled, true);
 });
 
 test("characters page: your hunts as other vocations, and the level window", () => {
@@ -201,6 +216,28 @@ test("plan: Silver and Gold odds and Log this board (Advanced mode)", async () =
   assert.equal($("#bounty-log"), null);
 });
 
+test("plan: Platinum odds in the Advanced odds section (Winter Update 2026)", async () => {
+  const { bountyView, oddsView } = await import("../../src/app/views.js");
+  const { makeCatalog } = await import("../../src/core/catalog.js");
+  const plan = await import("../../src/ui/screens/plan.js");
+  const catalog = makeCatalog([{ n: "Cobra Assassin", c: "H", m: 12 }]);
+  const blank = { slug: null, kills: null, kind: "normal", exp: null }, board = { difficulty: "master", tokens: 4, mode: "offers", active: null, offers: [blank, blank, blank] };
+  const AT = "2026-12-01T10:00:00.000Z", log = { master: [{ kind: "platinum", at: AT }, { kind: "normal", at: AT }, { kind: "silver", at: "2026-11-01T10:00:00.000Z" }] };
+  let o = oddsView({ odds: { silver: 10, gold: 2 }, typed: false, n: 3 }, log, false, board);
+  assert.equal(o.platinum, "0");
+  assert.match(o.line, /^The plan follows your log: Silver 10%, Gold 2% per offer\./, "no Platinum odds yet: as before");
+  assert.match(o.logged, /Since the winter update: 2 offers, Platinum 50%\./);
+  assert.match(o.rarityNote, /Each creature you skip comes back likelier/);
+  o = oddsView({ odds: { silver: 10, gold: 2, platinum: 1.9 }, typed: false, n: 3 }, log, false, board);
+  assert.equal(o.line, "The plan follows your log: Silver 10%, Gold 2%, Platinum 1.9% per offer.");
+  const s = spy(), bounty = { odds: s.fn("odds") };
+  const $ = mount(plan.render({ goal: { chip: { label: "Goal", value: "Exp", set: true } }, bounty: bountyView(board, catalog, null, null, o) }, { open: "bounty" }, { toggle() {}, bounty }));
+  assert.equal($("#odds-platinum").value, "1.9");
+  $("#odds-platinum").value = "3"; $("#odds-platinum").dispatchEvent(new dom.window.Event("change"));
+  assert.deepEqual(s.calls, [["odds", { platinum: "3" }]]);
+  assert.match($("#odds-rarity").textContent, /aren’t published/);
+});
+
 test("plan: the Bounty editor while choosing offers and once one is picked", async () => {
   const { bountyView } = await import("../../src/app/views.js");
   const { makeCatalog } = await import("../../src/core/catalog.js");
@@ -259,6 +296,91 @@ test("plan: the Bounty editor while choosing offers and once one is picked", asy
   assert.deepEqual([v.chip.value, v.chip.warn], ["No offers · 0 tokens", true]);
   $ = mount(plan.render({ goal, bounty: v }, { open: null }, { toggle() {}, bounty }));
   assert.match($("#chip-bounty").className, /\bwarn\b/);
+});
+
+test("plan: Platinum and Elite in the Bounty editor (Winter Update 2026)", async () => {
+  const { bountyView } = await import("../../src/app/views.js");
+  const { makeCatalog } = await import("../../src/core/catalog.js");
+  const plan = await import("../../src/ui/screens/plan.js");
+  const catalog = makeCatalog([{ n: "Cobra Assassin", c: "H", m: 12 }, { n: "Gorerilla", c: "C", m: 8 }]);
+  const blank = { slug: null, kills: null, kind: "normal", exp: null };
+  const choosing = { difficulty: "master", tokens: 4, mode: "offers", active: null,
+    offers: [{ slug: "cobra-assassin", kills: 450, kind: "platinum", exp: null, elite: true }, { slug: "gorerilla", kills: 400, kind: "silver", exp: null }, blank] };
+  const s = spy(), bounty = {};
+  ["offer", "active"].forEach((k) => { bounty[k] = s.fn(k); });
+  const goal = { chip: { label: "Goal", value: "Exp", set: true } };
+  const v = bountyView(choosing, catalog);
+  assert.deepEqual(v.kinds.map((k) => k.label), ["Normal", "Silver", "Gold", "Platinum"]);
+  assert.deepEqual(v.offers.map((o) => o.elite), [true, false, false]);
+  assert.equal(v.tokenCap, 10, "no cap given: 10");
+  let $ = mount(plan.render({ goal, bounty: v }, { open: "bounty" }, { toggle() {}, bounty }));
+  assert.equal($('[aria-label="Offer A kind"] button[aria-pressed="true"]').textContent, "Platinum");
+  assert.equal($("#offer-0-elite").getAttribute("aria-checked"), "true");
+  assert.equal($("#offer-1-elite").getAttribute("aria-checked"), "false");
+  assert.equal($("#offer-1-elite").getAttribute("aria-label"), "Offer B Elite");
+  assert.match($("#bounty-elite-note").textContent, /75% more damage.*25% less.*double task exp plus Elite Bounty Points/);
+  $("#offer-1-elite").click();
+  $("#offer-0-elite").click();
+  [...document.querySelectorAll('[aria-label="Offer B kind"] button')][3].click();
+  assert.deepEqual(s.calls.splice(0), [["offer", 1, { elite: true }], ["offer", 0, { elite: false }], ["offer", 1, { kind: "platinum" }]]);
+  // The active bounty: its Elite setting can be corrected.
+  const active = bountyView({ difficulty: "master", tokens: 3, cap: 20, mode: "active", offers: [blank, blank, blank], active: { slug: "cobra-assassin", kills: 450, killsLeft: 420, kind: "gold", exp: null, elite: true } }, catalog);
+  assert.equal(active.tokenCap, 20);
+  $ = mount(plan.render({ goal, bounty: active }, { open: "bounty" }, { toggle() {}, bounty }));
+  assert.equal($("#bounty-elite-note"), null, "the note is for choosing offers");
+  assert.equal($("#active-elite").getAttribute("aria-checked"), "true");
+  $("#active-elite").click();
+  assert.deepEqual(s.calls.splice(0), [["active", { elite: false }]]);
+});
+
+test("level requirements: locked difficulties shown with the reason in the Bounty editor, Weekly and Creatures", async () => {
+  const { bountyView, weeklyView } = await import("../../src/app/views.js");
+  const { makeCatalog } = await import("../../src/core/catalog.js");
+  const plan = await import("../../src/ui/screens/plan.js");
+  const weekly = await import("../../src/ui/screens/weekly.js");
+  const catalog = makeCatalog([{ n: "Cobra Assassin", c: "H", m: 12 }, { n: "Rat", c: "E", m: 3 }]);
+  const blank = { slug: null, kills: null, kind: "normal", exp: null };
+  const goal = { chip: { label: "Goal", value: "Exp", set: true } };
+  // A level 120 character whose bounty is still on Master (stored before the update): kept, and the reason shown.
+  const v = bountyView({ difficulty: "master", tokens: 2, level: 120, mode: "offers", offers: [blank, blank, blank], active: null }, catalog);
+  assert.deepEqual(v.difficulties.map((d) => [d.value, d.disabled, d.label]),
+    [["master", true, "Master (needs level 400)"], ["expert", true, "Expert (needs level 150)"], ["adept", false, "Adept"], ["beginner", false, "Beginner"]]);
+  assert.equal(v.diffNote, "Master needs level 400");
+  const $ = mount(plan.render({ goal, bounty: v }, { open: "bounty" }, { toggle() {}, bounty: new Proxy({}, { get: () => () => {} }) }));
+  assert.deepEqual([...document.querySelectorAll("#bounty-diff option")].map((o) => o.disabled), [true, true, false, false]);
+  assert.equal($("#bounty-diff-note").textContent, "Master needs level 400");
+  assert.equal(bountyView({ difficulty: "adept", tokens: 2, level: 120, mode: "offers", offers: [blank, blank, blank], active: null }, catalog).diffNote, "", "an allowed difficulty: no note");
+  assert.ok(bountyView({ difficulty: "master", tokens: 2, mode: "offers", offers: [blank, blank, blank], active: null }, catalog).difficulties.every((d) => !d.disabled), "level unknown: all allowed");
+  // Weekly: the same levels.
+  const w = { weekStart: "2026-11-30", current: true, difficulty: "master", slots: 6, tasks: [], any: { killsLeft: null, done: false }, exp: null };
+  const wv = weeklyView(w, [], catalog, Date.parse("2026-12-01T12:00:00Z"), 120);
+  assert.deepEqual(wv.difficulties.map((d) => d.disabled), [true, true, false, false]);
+  assert.equal(wv.diffNote, "Master needs level 400");
+  mount(weekly.render(wv, { armed: false }, new Proxy({}, { get: () => () => {} })));
+  assert.deepEqual([...document.querySelectorAll("#wk-diff option")].map((o) => o.disabled), [true, true, false, false]);
+  assert.equal(document.querySelector("#wk-diff-note").textContent, "Master needs level 400");
+});
+
+test("plan: Elite points in the goal mixer, and Compare Elite in the Bounty editor (Winter Update 2026)", async () => {
+  const { goalMixView, bountyView } = await import("../../src/app/views.js");
+  const { makeCatalog } = await import("../../src/core/catalog.js");
+  const plan = await import("../../src/ui/screens/plan.js");
+  const goal = { xp: 5, profit: 0, charm: 0, bounty: 0, elite: 0 };
+  assert.deepEqual(goalMixView(goal, false).rows.map((r) => r.key), ["xp", "profit", "charm", "bounty"], "not relevant yet: hidden");
+  assert.deepEqual(goalMixView(goal, true).rows.map((r) => r.key), ["xp", "profit", "charm", "bounty", "elite"]);
+  assert.equal(goalMixView(Object.assign({}, goal, { elite: 2 }), false).rows.length, 5, "weighed: always shown");
+  assert.equal(goalMixView(Object.assign({}, goal, { elite: 2 }), false).shareText, "Exp 71% · Elite points 29%");
+  assert.equal(goalMixView({ xp: 5, profit: 0, charm: 0, bounty: 0 }, false).chip.value, "Exp", "a goal saved before Elite points");
+  const catalog = makeCatalog([{ n: "Cobra Assassin", c: "H", m: 12 }]);
+  const blank = { slug: null, kills: null, kind: "normal", exp: null };
+  const s = spy(), bounty = { compareElite: s.fn("compareElite") };
+  const v = bountyView({ difficulty: "master", tokens: 2, mode: "offers", offers: [blank, blank, blank], active: null }, catalog);
+  assert.equal(v.compareElite, false);
+  const $ = mount(plan.render({ goal: { chip: { label: "Goal", value: "Exp", set: true } }, bounty: v }, { open: "bounty" }, { toggle() {}, bounty }));
+  assert.equal($("#bounty-compare-elite").getAttribute("aria-checked"), "false");
+  $("#bounty-compare-elite").click();
+  assert.deepEqual(s.calls, [["compareElite", true]]);
+  assert.equal(bountyView({ difficulty: "master", tokens: 2, compareElite: true, mode: "offers", offers: [blank, blank, blank], active: null }, catalog).compareElite, true);
 });
 
 test("plan: the bounty difficulties compared in the Bounty editor", async () => {
@@ -513,6 +635,32 @@ test("log: the loot bonuses on during a hunt, in the preview and the saved hunt'
   $("#saved-h1-prey-add").click();
   assert.deepEqual(s.calls, [["editBoost", { boosted: "cave-rat" }], ["editBoost", { addPrey: "rat" }]]);
   assert.match($("#saved-h1").textContent, /Rat boosted/);
+});
+
+test("log and plan: the Elite task switch on a hunt on the bounty, and the Elite badges (Winter Update 2026)", async () => {
+  const log = await import("../../src/ui/screens/log.js");
+  const { eliteBadges } = await import("../../src/app/views.js");
+  const s = spy(), on = new Proxy({}, { get: (t, k) => s.fn(k) });
+  const saved = { filters: { vocation: "all", vocations: [], level: "any", levels: [] }, count: "", empty: "", more: 0, rows: [] };
+  const view = { text: "x", problem: "", read: "", preview: { hours: 1 }, where: "known", spotId: "a", spots: [{ value: "a", label: "A" }], parents: [], name: "", parentId: "", note: "",
+    nameHint: "", exp: "5kk", profit: "300k", kph: [], raids: null, canSave: true, saved, duplicate: null, boosts: Object.assign(BOOSTS({ talisman: "0", damage: "", leech: "" }), { elite: true }) };
+  let $ = mount(log.render(view, { leaving: false }, on));
+  assert.equal($("#log-elite").getAttribute("aria-checked"), "true", "the active bounty is Elite");
+  assert.match($("#log-boosts").textContent, /Elite task.*count only toward its Elite numbers/);
+  $("#log-elite").click();
+  assert.deepEqual(s.calls.splice(0), [["elite", false]]);
+  // Off the bounty: no switch.
+  $ = mount(log.render(Object.assign({}, view, { boosts: Object.assign(BOOSTS(), { elite: null }) }), { leaving: false }, on));
+  assert.equal($("#log-elite"), null);
+  // The saved hunt's editor.
+  const editor = { vocation: "Elite Knight", vocations: [], level: "615", levelOk: true, spotId: "a", spots: [{ value: "a", label: "A" }], armed: false, canSave: true, boosts: BOOSTS(), elite: false };
+  $ = mount(log.render({ text: "", problem: "", read: "", preview: null, duplicate: null, saved: Object.assign({}, saved, { rows: [{ id: "h1", title: "t", sub: "s", label: "l", open: true, editor }] }) }, { leaving: false }, on));
+  $("#saved-h1-elite").click();
+  assert.deepEqual(s.calls.splice(0), [["editField", "elite", true]]);
+  // Plan steps on an Elite task are badged.
+  assert.deepEqual(eliteBadges({ elite: "estimate", profitUntested: true }).map((b) => [b.kind, b.text]), [["low", "Elite: estimated kills"], ["older", "Profit untested for Elite"]]);
+  assert.deepEqual(eliteBadges({ elite: "own" }).map((b) => b.text), ["Elite: your hunts"]);
+  assert.deepEqual(eliteBadges({}), []);
 });
 
 test("log view: the loot bonuses default from today's boosts and the Talisman, and change through boostsPatch", async () => {

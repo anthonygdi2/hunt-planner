@@ -36,7 +36,7 @@ export function huntLootBonus(x, catalog, expTable) {
   const kills = {}, chances = {};
   x.kills.forEach((k) => { const key = catalog.killKey(k); kills[key] = (kills[key] || 0) + (k.count || 0); });
   (Array.isArray(b.prey) ? b.prey : []).forEach((p) => { if (p && p.slug && p.pct > 0) chances[p.slug] = (chances[p.slug] || 0) + Number(p.pct); });
-  if (b.talisman > 0 && x.task) chances[x.task] = (chances[x.task] || 0) + Number(b.talisman);
+  if (b.talisman > 0) talismanSlugs(x).forEach((s) => { chances[s] = (chances[s] || 0) + Number(b.talisman); });
   const m = lootMult(expShares(kills, expTable), b.boosted || null, chances);
   return m > 1 ? x.loot * (1 - 1 / m) : 0;
 }
@@ -47,12 +47,19 @@ export function huntLootBonus(x, catalog, expTable) {
 export function huntKillMult(x, catalog, expTable, killTime, hpTable) {
   const b = x.boosts, bonuses = {};
   if (!b || typeof b !== "object" || !Array.isArray(x.kills)) return 1;
-  if (b.damage > 0 && x.task) bonuses[x.task] = Number(b.damage);
+  if (b.damage > 0) talismanSlugs(x).forEach((s) => { bonuses[s] = Number(b.damage); });
   (Array.isArray(b.preyDamage) ? b.preyDamage : []).forEach((p) => { if (p && p.slug && p.pct > 0) bonuses[p.slug] = (bonuses[p.slug] || 0) + Number(p.pct); });
   if (!Object.keys(bonuses).length) return 1;
   const kills = {};
   x.kills.forEach((k) => { const key = catalog.killKey(k); kills[key] = (kills[key] || 0) + (k.count || 0); });
   return killMult(hpShares(kills, hpTable, expTable), bonuses, killTime);
+}
+// The creatures a hunt's recorded Talisman applied to: its bounty creature, and the open weekly tasks' creatures it
+// recorded (boosts.talismanOn, with the Bounty Talisman for Weekly Tasks), each once.
+function talismanSlugs(x) {
+  const out = x.task ? [x.task] : [];
+  ((x.boosts && x.boosts.talismanOn) || []).forEach((s) => { if (out.indexOf(s) === -1) out.push(s); });
+  return out;
 }
 // A hunt logged on a bounty before boosts were recorded: its loot includes the Talisman's, and nothing says how much.
 const talismanIn = (x) => !!x.task && !(x.boosts && typeof x.boosts === "object");
@@ -98,8 +105,10 @@ export function spotRates(sessions, catalog, keyOf, mode, expTable, killTime, hp
 // the session's bounty task at a spot (with clean time), only those sessions count there; taskBonus says their profit
 // includes the Talisman's loot (some were logged before boosts were recorded). Profit is without the loot bonuses each
 // hunt recorded (huntLootBonus over expTable), and every rate without its damage bonuses (huntKillMult; killTime as in
-// and hpTable as in spotRates). Creatures with no clean time anywhere are left out.
-export function deriveRates(sessions, { catalog, xpMode, expTable, killTime, hpTable }) {
+// and hpTable as in spotRates). Creatures with no clean time anywhere are left out. elite (Winter Update 2026): false
+// leaves out an Elite hunt's task creature (its other creatures still count), true keeps only that creature of each
+// Elite hunt (its Elite numbers); not given, every hunt counts as before.
+export function deriveRates(sessions, { catalog, xpMode, expTable, killTime, hpTable, elite }) {
   const mode = xpField(xpMode), acc = {};
   const blank = () => ({ kills: 0, cKills: 0, total: 0, n: 0, xp: 0, bal: 0, cTotal: 0, cHours: 0, nClean: 0, last: null, talisman: false });
   sessions.forEach((x) => {
@@ -112,6 +121,8 @@ export function deriveRates(sessions, { catalog, xpMode, expTable, killTime, hpT
     const hBase = h * huntKillMult(x, catalog, expTable, killTime ? killTime(x) : null, hpTable);
     x.kills.forEach((k) => {
       if (!k.slug || !catalog.bySlug[k.slug]) return;
+      const onElite = !!x.elite && x.task === k.slug;
+      if ((elite === false && onElite) || (elite === true && !onElite)) return;
       const c = acc[k.slug] || (acc[k.slug] = {});
       const sp = c[spot] || (c[spot] = { all: blank(), task: blank() });
       [sp.all].concat(x.task === k.slug ? [sp.task] : []).forEach((b) => {

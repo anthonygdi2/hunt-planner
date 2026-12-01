@@ -29,14 +29,14 @@ test("settings: world moves from the planner state, Taken length defaults to 45 
 });
 
 test("goal weights: 0-5 as goal, migrated from the old 0-10 weights", () => {
-  assert.deepEqual(readGoal({}), { xp: 5, profit: 0, charm: 0, bounty: 0 }, "nothing stored: Exp");
+  assert.deepEqual(readGoal({}), { xp: 5, profit: 0, charm: 0, bounty: 0, elite: 0 }, "nothing stored: Exp");
   // w > 0 ? max(1, round(w / 2)) : 0
-  assert.deepEqual(readGoal({ weights: { xp: 10, profit: 0, charm: 0, bounty: 0 } }), { xp: 5, profit: 0, charm: 0, bounty: 0 });
-  assert.deepEqual(readGoal({ weights: { xp: 6, profit: 3, charm: 0, bounty: 1 } }), { xp: 3, profit: 2, charm: 0, bounty: 1 });
-  assert.deepEqual(readGoal({ weights: { xp: 5, profit: 5 } }), { xp: 3, profit: 3, charm: 0, bounty: 0 });
-  assert.deepEqual(readGoal({ weights: { xp: 15, profit: -2, charm: "x" } }), { xp: 5, profit: 0, charm: 0, bounty: 0 });
-  assert.deepEqual(readGoal({ weights: { xp: 10 }, goal: { xp: 4, profit: 2, charm: 9, bounty: 0.4 } }), { xp: 4, profit: 2, charm: 5, bounty: 0 }, "goal wins");
-  assert.deepEqual(goalPatch({ xp: 4, profit: 2, charm: 0, bounty: 0 }), { goal: { xp: 4, profit: 2, charm: 0, bounty: 0 }, weights: { xp: 8, profit: 4, charm: 0, bounty: 0 } },
+  assert.deepEqual(readGoal({ weights: { xp: 10, profit: 0, charm: 0, bounty: 0 } }), { xp: 5, profit: 0, charm: 0, bounty: 0, elite: 0 });
+  assert.deepEqual(readGoal({ weights: { xp: 6, profit: 3, charm: 0, bounty: 1 } }), { xp: 3, profit: 2, charm: 0, bounty: 1, elite: 0 });
+  assert.deepEqual(readGoal({ weights: { xp: 5, profit: 5 } }), { xp: 3, profit: 3, charm: 0, bounty: 0, elite: 0 });
+  assert.deepEqual(readGoal({ weights: { xp: 15, profit: -2, charm: "x" } }), { xp: 5, profit: 0, charm: 0, bounty: 0, elite: 0 });
+  assert.deepEqual(readGoal({ weights: { xp: 10 }, goal: { xp: 4, profit: 2, charm: 9, bounty: 0.4 } }), { xp: 4, profit: 2, charm: 5, bounty: 0, elite: 0 }, "goal wins");
+  assert.deepEqual(goalPatch({ xp: 4, profit: 2, charm: 0, bounty: 0, elite: 1 }), { goal: { xp: 4, profit: 2, charm: 0, bounty: 0, elite: 1 }, weights: { xp: 8, profit: 4, charm: 0, bounty: 0, elite: 2 } },
     "old weights kept in step at twice the scale");
 });
 
@@ -56,13 +56,17 @@ test("bounty: the current shape, and migrated from board, reroll, planner diff a
   const old = readBounty({ diff: "expert", held: { slug: "cobra-assassin", kills: 450, done: 30, kind: "normal", since: "t" } },
     { reroll: { left: 4 }, board: { offers: [{ name: "Cobra Assassin", kills: 450, kind: "normal" }, { name: "Gorerilla", kills: 400, exp: 1627800, kind: "silver" }, { name: "", kills: null }] } }, ctx);
   assert.deepEqual(old, { difficulty: "expert", tokens: 4, mode: "active",
-    offers: [{ slug: "cobra-assassin", kills: 450, kind: "normal", exp: null }, { slug: "gorerilla", kills: 400, kind: "silver", exp: 1627800 }, { slug: null, kills: null, kind: "normal", exp: null }],
-    active: { slug: "cobra-assassin", kills: 450, killsLeft: 420, kind: "normal", exp: null, since: "t" }, zeroChecked: null }, "kills left = kills − the kills typed as done");
+    offers: [{ slug: "cobra-assassin", kills: 450, kind: "normal", exp: null, elite: false }, { slug: "gorerilla", kills: 400, kind: "silver", exp: 1627800, elite: false }, { slug: null, kills: null, kind: "normal", exp: null, elite: false }],
+    active: { slug: "cobra-assassin", kills: 450, killsLeft: 420, kind: "normal", exp: null, elite: false, since: "t" }, zeroChecked: null }, "kills left = kills − the kills typed as done");
   // No data: choosing offers, tokens never set.
-  assert.deepEqual(readBounty(undefined, {}, ctx), { difficulty: "master", tokens: null, mode: "offers", offers: [0, 1, 2].map(() => ({ slug: null, kills: null, kind: "normal", exp: null })), active: null, zeroChecked: null });
+  assert.deepEqual(readBounty(undefined, {}, ctx), { difficulty: "master", tokens: null, mode: "offers", offers: [0, 1, 2].map(() => ({ slug: null, kills: null, kind: "normal", exp: null, elite: false })), active: null, zeroChecked: null });
   // New data wins over the old fields; an active mode without an active bounty falls back to offers.
   const cur = readBounty({ diff: "beginner", bounty: { difficulty: "adept", tokens: 12, mode: "active", active: { slug: "gorerilla", kills: 300, killsLeft: 500, kind: "gold" }, offers: [] } }, { reroll: { left: 2 } }, ctx);
-  assert.deepEqual([cur.difficulty, cur.tokens, cur.mode, cur.active.killsLeft], ["adept", 10, "active", 300], "tokens capped at 10, kills left at kills");
+  assert.deepEqual([cur.difficulty, cur.tokens, cur.mode, cur.active.killsLeft], ["adept", 12, "active", 300], "tokens kept up to 20 (the model caps them per character), kills left at kills");
+  assert.equal(readBounty({ bounty: { tokens: 25 } }, {}, ctx).tokens, 20, "no character holds more than 20");
+  // Platinum offers (Winter Update 2026) read as Platinum; an unknown kind as Normal.
+  const plat = readBounty({ bounty: { mode: "offers", offers: [{ slug: "gorerilla", kind: "platinum" }, { slug: "gorerilla", kind: "diamond" }] } }, {}, ctx);
+  assert.deepEqual(plat.offers.map((o) => o.kind), ["platinum", "normal", "normal"]);
   assert.equal(readBounty({ bounty: { mode: "active", active: { slug: "unknown" } } }, {}, ctx).mode, "offers");
   // The day the player last confirmed having no tokens (server day).
   assert.equal(readBounty({ bounty: { tokens: 0, zeroChecked: "2026-10-21" } }, {}, ctx).zeroChecked, "2026-10-21");

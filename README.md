@@ -18,6 +18,7 @@ Where should you hunt right now? Hunt Planner answers that for Tibia players, ar
 - **Spots**: every hunting spot that fits your vocation and level, scored for your goal, with where the numbers come from.
 - **Creatures**: every bounty creature ranked S to D for your goal, your Preferred and Unwanted lists with the odds they give you, and each creature’s spots, bestiary and notes.
 - **Weekly**: your weekly kill tasks, so spots with open tasks score higher, and which weekly difficulty pays the most exp at your level.
+- **Bounty board, Winter Update 2026**: Platinum offers, an Elite switch per offer (and Compare Elite, which says whether to pick it with Elite on), reroll tokens up to 20 with the Double Reroll Token Cap, the Bounty Talisman for Weekly Tasks, and the level each difficulty needs.
 - **Log a clean hunt**: paste Tibia’s Hunting Session Analyser text, and that spot’s numbers become your own. Published reference hunts fill in until then, and they’re adjusted to you once you’ve logged a few.
 
 ## Languages

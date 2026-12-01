@@ -121,8 +121,8 @@ test("browser storage: first run, characters and settings, no page errors", asyn
   await p.click("#chip-goal");
   await p.click("#goal-preset-balanced");
   await until(() => (p.local()[path] || {}).goal && p.local()[path].goal.profit === 3, "the goal write");
-  assert.deepEqual(p.local()[path].goal, { xp: 3, profit: 3, charm: 0, bounty: 0 });
-  assert.deepEqual(p.local()[path].weights, { xp: 6, profit: 6, charm: 0, bounty: 0 }, "old weights in step");
+  assert.deepEqual(p.local()[path].goal, { xp: 3, profit: 3, charm: 0, bounty: 0, elite: 0 });
+  assert.deepEqual(p.local()[path].weights, { xp: 6, profit: 6, charm: 0, bounty: 0, elite: 0 }, "old weights in step");
   await p.click('[aria-label="Charm points weight"] button:nth-child(2)');
   assert.equal(p.$("#chip-goal").textContent, "Goal Custom mix");
   assert.equal(p.$("#goal-share").textContent, "Exp 43% · Profit 43% · Charm points 14%");
@@ -350,9 +350,9 @@ test("Advanced mode: log a board, and the Silver and Gold odds", async () => {
   await until(() => store["profiles/ek"].rewardObs.master.length === 6, "the logged board");
   assert.deepEqual(store["profiles/ek"].rewardObs.master.slice(3).map((o) => [o.name, o.kind, o.level]),
     [["Cobra Assassin", "normal", 615], ["Gorerilla", "silver", 615], ["Frazzlemaw", "normal", 615]]);
-  // With the slot lists then: Cobra Assassin is Preferred; the fixture's lists are all in the Master pool (280).
+  // With the slot lists then: Cobra Assassin is Preferred; the fixture's lists are all in the Master pool (292 since the Winter Update 2026).
   assert.deepEqual(store["profiles/ek"].rewardObs.master.slice(3).map((o) => [o.pref, o.unw, o.nPool, o.nPref, o.nUnw]),
-    [[true, false, 280, 2, 1], [false, false, 280, 2, 1], [false, false, 280, 2, 1]]);
+    [[true, false, 292, 2, 1], [false, false, 292, 2, 1], [false, false, 292, 2, 1]]);
   await wait(30);
   assert.equal(p.$("#bounty-log").disabled, true);
   assert.equal(p.$("#bounty-log-note").textContent, "This board is logged.");
@@ -410,6 +410,121 @@ test("Basic mode: a board picked from or rerolled is logged by itself", async ()
   await until(() => logged().length === 9, "the picked board");
   assert.deepEqual(logged().slice(6).map((o) => [o.name, o.kind, !!o.picked]), [["Frazzlemaw", "normal", false], ["Cobra Assassin", "normal", false], ["Gorerilla", "gold", true]]);
   await until(() => p.$("#active-name"), "the active bounty");
+  assert.deepEqual(p.errors, []);
+  p.w.close();
+});
+
+test("Winter Update 2026: the shop's upgrades and the 20-token cap", async () => {
+  const store = fixtureStore();
+  const p = load({ store, prefs: { "btl.profile": "ek" }, now: Date.parse("2026-10-24T18:00:00Z") });
+  await until(() => p.$("#step1-title"), "the plan");
+  await p.go("characters");
+  await until(() => p.$("#ebp-cap"), "the shop's switches");
+  assert.equal(p.$("#ebp-cap").getAttribute("aria-checked"), "false");
+  await p.click("#ebp-cap");
+  await until(() => store["profiles/ek"].bountyUpgrades, "the upgrade saved");
+  assert.deepEqual(store["profiles/ek"].bountyUpgrades, { weeklyTalisman: false, doubleTokenCap: true });
+  await p.type("#ebp-balance", "1,250");
+  await until(() => store["profiles/ek"].ebp === 1250, "the balance saved");
+  await p.type("#ebp-balance", "lots");
+  await wait(30);
+  assert.equal(store["profiles/ek"].ebp, 1250, "not a number: unchanged");
+  // With the cap doubled, the tokens stepper goes past 10.
+  await p.go("plan");
+  await p.click("#chip-bounty");
+  if (p.$("#active-name")) await p.click("#bounty-rerolled");
+  await until(() => p.$("#bounty-tokens-inc"), "the tokens stepper");
+  for (let i = 0; i < 25 && !p.$("#bounty-tokens-inc").disabled; i++) await p.click("#bounty-tokens-inc");
+  assert.equal(p.$("#bounty-tokens").textContent, "20");
+  const pl = () => store["profiles/ek/planner/state"].bounty;
+  await until(() => pl().tokens === 20, "20 tokens saved");
+  // Back to 10: the stored 20 reads as 10.
+  await p.go("characters");
+  await p.click("#ebp-cap");
+  await p.go("plan");
+  if (!p.$("#bounty-tokens")) await p.click("#chip-bounty");
+  await until(() => p.$("#bounty-tokens"), "the tokens stepper");
+  assert.equal(p.$("#bounty-tokens").textContent, "10");
+  assert.equal(p.$("#bounty-tokens-inc").disabled, true);
+  assert.deepEqual(p.errors, []);
+  p.w.close();
+});
+
+test("Winter Update 2026: an Elite Platinum offer picked becomes an Elite active bounty, and the board log says so", async () => {
+  const store = fixtureStore();
+  const p = load({ store, prefs: { "btl.profile": "ek" }, now: Date.parse("2026-10-24T18:00:00Z") });
+  await until(() => p.$("#step1-title"), "the plan");
+  await p.click("#chip-bounty");
+  if (p.$("#active-name")) await p.click("#bounty-rerolled");
+  await until(() => p.$("#offer-0-name"), "the offers");
+  await p.type("#offer-0-name", "Cobra Assassin");
+  await p.type("#offer-1-name", "Gorerilla");
+  await p.type("#offer-2-name", "Frazzlemaw");
+  await p.click('[aria-label="Offer B kind"] button:nth-child(4)');
+  await p.click("#offer-1-elite");
+  const pl = () => store["profiles/ek/planner/state"].bounty;
+  await until(() => pl().offers[1].elite === true && pl().offers[1].kind === "platinum", "Elite Platinum saved");
+  await p.click("#offer-1-pick");
+  await until(() => pl().mode === "active", "the active bounty");
+  assert.deepEqual([pl().active.slug, pl().active.kind, pl().active.elite], ["gorerilla", "platinum", true]);
+  const logged = store["profiles/ek"].rewardObs.master.slice(-3);
+  assert.deepEqual(logged.map((o) => [o.name, o.kind, !!o.elite, !!o.picked]), [["Cobra Assassin", "normal", false, false], ["Gorerilla", "platinum", true, true], ["Frazzlemaw", "normal", false, false]]);
+  await until(() => p.$("#active-elite"), "the active card");
+  assert.equal(p.$("#active-elite").getAttribute("aria-checked"), "true");
+  assert.deepEqual(p.errors, []);
+  p.w.close();
+});
+
+test("Winter Update 2026: a hunt logged on an Elite bounty is saved as Elite, and its editor can change that", async () => {
+  const store = fixtureStore();
+  const p = load({ store, prefs: { "btl.profile": "ek" }, now: Date.parse("2026-10-24T18:00:00Z") });
+  await until(() => p.$("#step1-title"), "the plan");
+  await p.click("#chip-bounty");
+  if (p.$("#active-name")) await p.click("#bounty-rerolled");
+  await until(() => p.$("#offer-0-name"), "the offers");
+  await p.type("#offer-0-name", "Cobra Assassin");
+  await p.click("#offer-0-elite");
+  await p.click("#offer-0-pick");
+  await until(() => store["profiles/ek/planner/state"].bounty.mode === "active", "the active bounty");
+  p.w.location.hash = "#/log"; p.w.dispatchEvent(new p.w.HashChangeEvent("hashchange")); await wait(30);
+  await until(() => p.$("#log-text"), "the Log screen");
+  const text = ["Session data: From 2026-10-24, 16:00:00 to 2026-10-24, 17:00:00", "Session: 01:00h", "Raw XP Gain: 3,000,000", "XP Gain: 3,000,000", "Raw XP/h: 3,000,000", "XP/h: 3,000,000",
+    "Loot: 500,000", "Supplies: 300,000", "Balance: 200,000", "Damage: 1,000,000", "Damage/h: 1,000,000", "Healing: 100,000", "Healing/h: 100,000", "Killed Monsters:", "300x Cobra Assassin", "Looted Items:", "None"].join("\n");
+  await p.type("#log-text", text, "input");
+  await until(() => p.$("#log-elite"), "the Elite task switch");
+  assert.equal(p.$("#log-elite").getAttribute("aria-checked"), "true", "the active bounty's setting");
+  await p.click('[aria-label="Where did you hunt"] button:nth-child(2)');
+  await p.type("#log-name", "Elite Test Spot");
+  await p.click("#log-save");
+  const hunts = () => Object.entries(store).filter(([k, v]) => /^hunts\//.test(k) && v.task === "cobra-assassin" && v.rawXp === 3000000);
+  await until(() => hunts().length === 1, "the hunt saved");
+  assert.equal(hunts()[0][1].elite, true);
+  assert.deepEqual(p.errors, []);
+  p.w.close();
+});
+
+test("level requirements: a level 120 character starts on Adept, and Master stays out of reach", async () => {
+  const p = load();
+  await until(() => p.$("#fr-go"), "first run");
+  await p.type("#fr-level", "120", "input");
+  await p.click("#fr-go");
+  await until(() => p.$("#hdr-char"), "the plan");
+  const planner = () => Object.entries(p.local()).filter(([k]) => /\/planner\/state$/.test(k)).map(([, v]) => v)[0] || {};
+  const profile = () => Object.entries(p.local()).filter(([k]) => /^profiles\/[^/]+$/.test(k)).map(([, v]) => v)[0];
+  await until(() => planner().bounty && planner().bounty.difficulty === "adept", "the bounty on Adept");
+  assert.equal(profile().weeklyTasks.difficulty, "adept", "the weekly in step");
+  await p.click("#chip-bounty");
+  await until(() => p.$("#bounty-diff"), "the Bounty editor");
+  assert.deepEqual([...p.d.querySelectorAll("#bounty-diff option")].map((o) => o.disabled), [true, true, false, false]);
+  assert.equal(p.$("#bounty-diff-note"), null, "Adept is allowed");
+  // Master can't be chosen, even by an action.
+  await p.type("#bounty-diff", "master");
+  await wait(30);
+  assert.equal(planner().bounty.difficulty, "adept");
+  await p.go("creatures");
+  await until(() => p.$("#cr-lock-note"), "the Creatures note");
+  assert.equal(p.$("#cr-lock-note").textContent, "Master needs level 400 · Expert needs level 150");
+  assert.deepEqual([...p.d.querySelectorAll('[aria-label="Task difficulty"] button')].map((b) => b.disabled), [true, true, false, false, false]);
   assert.deepEqual(p.errors, []);
   p.w.close();
 });

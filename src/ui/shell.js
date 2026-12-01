@@ -75,7 +75,7 @@ export function mount(root, app, host) {
       const a = app.actions, c = ui.characters;
       return characters.render(charactersPageView(s, app.model()), c, {
         back: () => go("plan"), switchCharacter: (id) => { c.armed = false; a.switchCharacter(id); }, add: () => { c.armed = false; ui.firstRun = { vocation: null, level: "" }; ui.adding = true; draw(); },
-        update: a.updateCharacter, talisman: a.setTalisman, setSources: a.setSources, setOtherVocationHunts: a.setOtherVocationHunts, setLevelWindow: a.setLevelWindow, setWorld: a.setWorld, setTakenMinutes: a.setTakenMinutes, setAdvanced: a.setAdvanced, setTheme: a.setTheme, setLang: a.setLang,
+        update: a.updateCharacter, talisman: a.setTalisman, upgrade: a.setBountyUpgrade, ebp: a.setEbp, setSources: a.setSources, setOtherVocationHunts: a.setOtherVocationHunts, setLevelWindow: a.setLevelWindow, setWorld: a.setWorld, setTakenMinutes: a.setTakenMinutes, setAdvanced: a.setAdvanced, setTheme: a.setTheme, setLang: a.setLang,
         arm: (b) => { c.armed = b; draw(); }, deleteCharacter: () => { c.armed = false; a.deleteCharacter(); },
         download: () => a.exportBackup().then((bk) => host.download("hunt-planner-backup-" + bk.exportedAt.slice(0, 10) + ".json", JSON.stringify(bk, null, 2)))
           .then((msg) => { c.status = msg || t("Backup saved."); draw(); }, () => { c.status = t("Couldn’t create the backup. Try again in a moment."); draw(); }),
@@ -95,7 +95,7 @@ export function mount(root, app, host) {
         setTokens: () => { P.open = "bounty"; draw(); }, confirmNoTokens: a.confirmNoTokens,
         preset: a.applyPreset,
         weight: (key, n) => { const w = {}; v.goal.rows.forEach((row) => { w[row.key] = row.value; }); w[key] = n; a.setWeights(w); },
-        bounty: { difficulty: a.setDifficulty, tokens: a.setTokens, offer: a.setOffer, pick: a.pickOffer, active: a.setActive, finished: a.finishedBounty, rerolled: a.rerolled,
+        bounty: { difficulty: a.setDifficulty, tokens: a.setTokens, compareElite: a.setCompareElite, offer: a.setOffer, pick: a.pickOffer, active: a.setActive, finished: a.finishedBounty, rerolled: a.rerolled,
           logBoard: a.logBoard, odds: a.setOfferOdds, followLog: a.followLoggedOdds,
           lists: () => { ui.creatures.lists = true; go("creatures"); } },
       });
@@ -104,9 +104,9 @@ export function mount(root, app, host) {
       const L = ui.log, M = app.model(), v = logView(L, M, app.catalog, s.advanced, s), a = app.actions;
       const leave = () => { ui.log = blankLog(); go(L.back || "plan"); };
       const closeEditor = () => { L.edit = null; L.editDraft = {}; L.armed = null; };
-      const save = () => { a.saveHunt({ preview: v.preview, spot: v.where === "known" ? { id: v.spotId } : { name: L.name, parentId: L.parentId || null, note: L.note }, raidsBy: L.raids, boosts: v.boosts && v.boosts.value }); leave(); };
+      const save = () => { a.saveHunt({ preview: v.preview, spot: v.where === "known" ? { id: v.spotId } : { name: L.name, parentId: L.parentId || null, note: L.note }, raidsBy: L.raids, boosts: v.boosts && v.boosts.value, elite: v.boosts ? v.boosts.elite : null }); leave(); };
       return logScreen.render(v, L, {
-        text: (t) => { L.text = t; L.dupe = false; L.boosts = null; draw(); }, where: (w) => { L.where = w; draw(); }, spot: (id) => { L.spotId = id; draw(); }, name: (n) => { L.name = n; draw(); },
+        text: (t) => { L.text = t; L.dupe = false; L.boosts = null; L.elite = null; draw(); }, elite: (x) => { L.elite = !!x; draw(); }, where: (w) => { L.where = w; draw(); }, spot: (id) => { L.spotId = id; draw(); }, name: (n) => { L.name = n; draw(); },
         parent: (id) => { L.parentId = id; draw(); }, note: (n) => { L.note = n; draw(); }, raid: (k, n) => { L.raids[k] = n; draw(); },
         boost: (patch) => { if (!v.boosts) return; L.boosts = boostsPatch(v.boosts.draft, patch); draw(); },
         // A hunt saved before asks first: Save anyway, or Open the existing one (in the saved hunts' editor).
@@ -119,7 +119,7 @@ export function mount(root, app, host) {
         edit: (id) => { const open = L.edit === id; closeEditor(); if (!open) L.edit = id; draw(); },
         editField: (k, x) => { L.editDraft = Object.assign({}, L.editDraft, { [k]: x }); draw(); },
         editBoost: (patch) => { const r = v.saved.rows.filter((x) => x.editor)[0]; if (!r) return; L.editDraft = Object.assign({}, L.editDraft, { boosts: boostsPatch(r.editor.boosts.draft, patch) }); draw(); },
-        editSave: (row) => { if (!row.editor || !row.editor.canSave) return; a.editHunt(row.id, Object.assign({ vocation: row.editor.vocation, level: row.editor.level, spotId: row.editor.spotId }, row.editor.boostsChanged ? { boosts: row.editor.boosts.value } : {})); closeEditor(); draw(); },
+        editSave: (row) => { if (!row.editor || !row.editor.canSave) return; a.editHunt(row.id, Object.assign({ vocation: row.editor.vocation, level: row.editor.level, spotId: row.editor.spotId }, row.editor.boostsChanged ? { boosts: row.editor.boosts.value } : {}, row.editor.eliteChanged ? { elite: row.editor.elite } : {})); closeEditor(); draw(); },
         editCancel: () => { closeEditor(); draw(); },
         arm: (id) => { L.armed = id; draw(); }, deleteHunt: (id) => { closeEditor(); a.deleteSession(id); },
       });

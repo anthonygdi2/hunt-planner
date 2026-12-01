@@ -45,6 +45,7 @@ export function render(view, on) {
   return h("div", { class: "hp-section" },
     h("div", { class: "hp-spot-title" }, h("h1", { class: "hp-title" }, t("Creatures")), h("span", { class: "hp-caption" }, view.sub)),
     segmented({ label: t("Task difficulty"), options: view.difficulties, value: view.difficulty, onPick: on.difficulty }),
+    view.lockNote ? h("p", { id: "cr-lock-note", class: "hp-p hp-caption" }, view.lockNote) : null,
     h("div", { class: "hp-card" }, h("b", null, t("Preferred and unwanted")),
       h("span", { class: "hp-small hp-muted" }, t("Your in-game lists.")),
       h("button", { id: "cr-lists", type: "button", class: "hp-btn", "aria-expanded": view.lists ? "true" : "false", "aria-controls": "lists-editor", onClick: () => on.lists(!view.lists) },

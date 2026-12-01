@@ -8,7 +8,7 @@ import { RHO } from "./reroll.js";
 export const MIN_COVERAGE = 0.25;
 export const SUGGEST_GAIN = 0.1;
 
-// models: {diff: reroll.js poolModel on a common scale, or null}; solve(model) → solvePlan's result; tokens (0..10);
+// models: {diff: reroll.js poolModel on a common scale, or null}; solve(model) → solvePlan's result; tokens (0..the token cap);
 // current (the difficulty set now); active (a bounty is being hunted: switching is free, the next board uses it;
 // otherwise seeing another difficulty's board takes a token). Returns {current, rows [{diff, size, known, coverage,
 // enough, cost (tokens to switch now), needsToken, rate (value per hour), gain (vs the current one, or null)}], best

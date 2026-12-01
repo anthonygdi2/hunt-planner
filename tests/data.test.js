@@ -50,6 +50,23 @@ test("the planner's hit-point table (PL_HP) matches tools/reference/wiki-hp.json
   assert.equal(hpOf(""), null);
 });
 
+test("the task pools and the Winter Update 2026 creatures (TibiaWiki, checked December 1, 2026)", () => {
+  const data = readData("creatures.json"), exp = readData("creature-exp.json"), hp = readData("creature-hp.json");
+  const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  assert.equal(data.length, 742);
+  assert.deepStrictEqual([1, 2, 4, 8].map((bit) => data.filter((d) => d.m & bit).length), [153, 450, 507, 292], "tibia.gg's pool sizes after the update");
+  const added = { "Giant Rat": ["H", 2700], "Greater Greed": ["H", 6250], "Greed Elemental": ["H", 3750], "Greedcarrier Rat": ["H", 3300], "Greedweaver": ["H", 4500],
+    "Hoarder Rat": ["H", 4400], "Omega Bastion": ["H", 8400], "Omega Battler": ["H", 9000], "Omega Bulwark": ["H", 8600],
+    "Omega Cinderflayer": ["C", 45500], "Omega Moonbreaker": ["C", 48500], "Omega Rampart": ["C", 50500] };
+  Object.keys(added).forEach((n) => {
+    const d = data.filter((x) => x.n === n)[0], [cls, x] = added[n];
+    assert.ok(d, n);
+    assert.deepStrictEqual([d.c, d.m, !!d.r], [cls, cls === "H" ? 12 : 8, false], n + ": class, pools (Hard: Expert and Master; Challenging: Master), common");
+    assert.equal(exp[slug(n)], x, n + " exp");
+    assert.ok(hp[slug(n)] > 0, n + " hit points");
+  });
+});
+
 test("the video queue refresh (offline)", () => {
   const vids = require("../tools/reference/refresh-videos.js");
   const qdoc = ["Listed October 24, 2026 from all 3 videos on the channel. Age is as of October 24, 2026.", "", "Status: 1 done, 0 to do, 0 maybe, 1 skipped.", "", "## Queue", "",

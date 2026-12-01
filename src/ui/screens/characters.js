@@ -11,7 +11,7 @@ const ext = (href, text) => h("a", { href, target: "_blank", rel: "noopener nore
 const THEME_LABELS = { system: _("System"), dark: _("Dark"), light: _("Light") };
 
 // view: app/views.js charactersPageView. ui: this page's own state {armed (delete), status (backup/restore line)}.
-// on: {back(), switchCharacter(id), add(), update(patch), talisman({loot} | {bestiary} | {damage} | {leech}), setSources(s), setOtherVocationHunts(b), setLevelWindow(w), setWorld(w), setTakenMinutes(m), setAdvanced(b),
+// on: {back(), switchCharacter(id), add(), update(patch), talisman({loot} | {bestiary} | {damage} | {leech}), upgrade(key, on), ebp(v), setSources(s), setOtherVocationHunts(b), setLevelWindow(w), setWorld(w), setTakenMinutes(m), setAdvanced(b),
 //      setTheme(t), setLang(l), deleteCharacter(), arm(b), download(), restore()}.
 export function render(view, ui, on) {
   const ro = !view.canWrite, c = view.character, sw = view.sources.switches;
@@ -40,6 +40,14 @@ export function render(view, ui, on) {
         h("p", { class: "hp-p hp-caption" }, t("Damage counts as faster kills. Life leech is kept with each hunt you log on a bounty; the plan doesn’t count it yet.")),
         confirmButton({ id: "ch-delete", label: t("Delete this character…"), confirmLabel: t("Tap again to delete {name}. Its logged hunts stay for your other characters.", { name: c.displayName }), armed: ui.armed,
           disabled: ro, onArm: () => on.arm(true), onConfirm: on.deleteCharacter })) : null),
+    c ? section("ebp-h", t("Elite Bounty Points shop"),
+      h("div", { class: "hp-card flush" },
+        settingRow(t("Bounty Talisman for Weekly Tasks"), t("Your Talisman’s bonuses also count on your open weekly tasks’ creatures (not Any Creature)."),
+          switchCtl({ id: "ebp-weekly", label: t("Bounty Talisman for Weekly Tasks"), on: c.upgrades.weeklyTalisman, disabled: ro, onToggle: (v) => on.upgrade("weeklyTalisman", v) })),
+        settingRow(t("Double Reroll Token Cap"), t("Up to 20 reroll tokens instead of 10."),
+          switchCtl({ id: "ebp-cap", label: t("Double Reroll Token Cap"), on: c.upgrades.doubleTokenCap, disabled: ro, onToggle: (v) => on.upgrade("doubleTokenCap", v) }))),
+      field({ id: "ebp-balance", label: t("Elite Bounty Points (optional)"), value: c.ebp, inputmode: "numeric", disabled: ro, onCommit: on.ebp }),
+      h("p", { class: "hp-p hp-caption" }, t("Upgrades this character bought in the Hunting Task Shop. Elite bounty tasks pay the points."))) : null,
     c ? section("src-h", t("Numbers from"),
       segmented({ label: t("Numbers from"), options: view.sources.presets, value: view.sources.preset, disabled: ro,
         onPick: (k) => on.setSources(view.sources.presets.filter((p) => p.value === k)[0].switches) }),
