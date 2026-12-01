@@ -74,9 +74,9 @@ Hunts on the bounty already carry both bonuses in their kill rate and supplies, 
 
 Sources: tibiaqa.com questions 38086, 38625, 38062 (Talisman paths and steps), 14483 (life leech on several creatures); tibiaroute.com “Winter Update Changes during Test Server” (ring to Talisman, life leech). TibiaWiki's Life Leech page refused the fetch.
 
-## Waiting on the winter update
+## The winter update
 
-On the test server since November 10, 2026, private at first with a public test “later”; no release date announced (tibia.com news, last checked November 14, 2026). Sources: “The Challenger - Quality is Life” (November 3, 2026) and “Fresh Daily Rewards and Streak Bonus” (October 29, 2026). Build these once it's live and the details can be checked in game; until then the app shouldn't offer them.
+Live since November 30, 2026; the facts, sources and open questions are in `docs/WINTER_2026_UPDATE.md`. Status on December 1, 2026 (branch `winter-2026`, slices S1 to S8 built): **W1 Platinum** and **W2 Elite** are built (Platinum odds from boards logged since the update, Elite as a per-offer switch with Compare Elite, Elite hunts kept apart, Elite points as a goal weight), as are the Elite Bounty Points shop's upgrades (the 20-token cap, the Talisman for weekly tasks) and the level requirements. **W4** isn't needed: the daily token's move to the daily reward was reverted. **W3** stays open until boards logged since the update show the starting chances and the rise per skip (open question 4). **W5** stays as it was, with Elite Bounty Points' shop (promotion points) to add to it. Not built yet: the 12 new creatures (S9, waiting on a change to `tools/reference/` caches).
 
 | # | Change | Value | Effort | Notes |
 |---|---|---|---|---|

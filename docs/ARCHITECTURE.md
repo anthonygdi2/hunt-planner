@@ -144,10 +144,10 @@ Per character (stored under `profiles/{pid}`; locations stay where they are toda
 
 | Area | Shape | Notes and migration from the current data |
 |---|---|---|
-| Character | {name?, vocation, level, bestiaryBonus} | unchanged; name optional (shown as "EK 615" until named) |
-| Goal | weights {xp, profit, charm, bounty}, integers 0–5 | old 0–10 weights: `w > 0 ? max(1, round(w / 2)) : 0`. The preset name is derived, never stored |
+| Character | {name?, vocation, level, bestiaryBonus, bountyUpgrades? {weeklyTalisman, doubleTokenCap}, ebp?, compareElite?} | name optional (shown as "EK 615" until named). Since December 1, 2026 (Winter Update 2026): the Elite Bounty Points shop's upgrades, the points balance and Compare Elite, each off or empty unless stored |
+| Goal | weights {xp, profit, charm, bounty, elite}, integers 0–5 (elite since December 1, 2026; missing reads as 0) | old 0–10 weights: `w > 0 ? max(1, round(w / 2)) : 0`. The preset name is derived, never stored |
 | Sources | {reference, otherVocation, older}, booleans, stored as `sources` in `profiles/{pid}` with `refOff` / `refOtherOff` kept in step | from `refOff` / `refOtherOff`: reference = !refOff, otherVocation = !refOtherOff, older = true. Presets: Mine only (all off), + Reference (reference and older on), Everything (all on). New characters: Everything |
-| Bounty | {difficulty, tokens (null while never set), mode: "offers" \| "active", offers [3] {slug, kills, kind, exp?}, active {slug, kills, killsLeft, kind, exp?, since} \| null, zeroChecked (the server day the player confirmed having no tokens) \| null} | stored in `profiles/{pid}/planner/state` as `bounty`. From old data: tokens = `reroll.left`; offers from `board.offers` (name → slug); difficulty from planner `diff`; active from planner `held` with killsLeft = kills − done; mode = active if held, else offers |
+| Bounty | {difficulty, tokens (0–20, null while never set; the model caps them at the character's 10 or 20), mode: "offers" \| "active", offers [3] {slug, kills, kind (normal, silver, gold, platinum), exp?, elite}, active {slug, kills, killsLeft, kind, exp?, elite, since} \| null, zeroChecked (the server day the player confirmed having no tokens) \| null} | stored in `profiles/{pid}/planner/state` as `bounty`. From old data: tokens = `reroll.left`; offers from `board.offers` (name → slug); difficulty from planner `diff`; active from planner `held` with killsLeft = kills − done; mode = active if held, else offers |
 | Weekly | {weekStart, difficulty, slots: 6 \| 9, exp?, tasks [{slug or name, killsLeft, done}]} | from `weekly`: killsLeft = kills − kills counted from sessions since reset − `extra`, computed once with the old rule at migration; slots = 9 if more than 6 tasks, else 6 |
 | Today | {boosted, prey [{slug, kind, pct}], event, day} | unchanged; resets at server save |
 | Time | fixedHours or null | unchanged |
@@ -171,15 +171,16 @@ Everything the UI can change, one function each. Each validates input, writes th
 
 - Character: `addCharacter({vocation, level, name?})`, `switchCharacter(id)`, `updateCharacter(patch)`, `deleteCharacter(id)`
 - Goal: `setWeights(weights)`, `applyPreset(name)`
-- Bounty: `setDifficulty(d)`, `setTokens(n)`, `setOffer(i, {slug, kills, kind, exp?})`, `pickOffer(i)` (offer i becomes active, killsLeft = kills, the other offers are cleared), `setActive(patch)` (including killsLeft), `finishedBounty()` (tokens +1 up to 10, clear active, mode offers), `rerolled()` (tokens −1, clear offers and active, mode offers), `confirmNoTokens()` (zeroChecked = today's server day). While tokens were never set the model assumes 5 (`ASSUMED_TOKENS`, `assumed: true`); writes keep them null, and finished / rerolled leave them unset
+- Bounty: `setDifficulty(d)`, `setTokens(n)`, `setOffer(i, {slug, kills, kind, exp?, elite?})`, `setCompareElite(on)`, `pickOffer(i)` (offer i becomes active, killsLeft = kills, the other offers are cleared), `setActive(patch)` (including killsLeft), `finishedBounty()` (tokens +1 up to the character's cap, clear active, mode offers), `rerolled()` (tokens −1, clear offers and active, mode offers), `confirmNoTokens()` (zeroChecked = today's server day). While tokens were never set the model assumes 5 (`ASSUMED_TOKENS`, `assumed: true`); writes keep them null, and finished / rerolled leave them unset
 - Today and time: `setBoosted(slug)`, `setPrey(i, prey)`, `addPrey()`, `removePrey(i)`, `setEvent(pct)`, `setFixedHours(h)`
 - Sources: `setSources(presetOrSwitches)`, `setOtherVocationHunts(on)`, `setLevelWindow(0 | 10 | 20 | 35)`
 - Plan: `markTaken(spotId)`, `markFree(spotId)`, `startHunting(spotId)`, `stopHunting()`
-- Logging: `readHunt(text) → preview` (pure, no write), `saveHunt({preview, spot: {id} | {name, parentId?, note?}, boosts?})` (to the shared hunts, with the character's vocation, level, `by` and the loot bonuses on during it), `editHunt(id, {vocation?, level?, spotId?, boosts?})`, `deleteSession(id)`, `setSessionRaids(id, raidsBy)`
+- Logging: `readHunt(text) → preview` (pure, no write), `saveHunt({preview, spot: {id} | {name, parentId?, note?}, boosts?, elite?})` (to the shared hunts, with the character's vocation, level, `by`, the loot bonuses on during it and whether its bounty was Elite), `editHunt(id, {vocation?, level?, spotId?, boosts?, elite?})`, `deleteSession(id)`, `setSessionRaids(id, raidsBy)`
 - Spots: `renameSpot(id, name)`, `deleteSpot(id)` (user spots only; deletes the hunts logged there by any character)
 - Creatures: `setAvoid(slug, on)`, `setPreferred(slug, on)`, `setUnwanted(slug, on)`, `setBestiaryDone(slug, on)`, `setWardenDone(slug, on)`, `setNotes(slug, text)`, `setCreatureNumbers(slug, nums)`, `pinSpot(slug, spotId)`, `setMinLevel(slug, level)`
 - Weekly: `setWeeklyDifficulty(d)`, `setWeeklySlots(6 | 9)`, `setWeeklyTask(i, {slug, killsLeft})`, `setWeeklyDone(i, on)`, `startNewWeek()`
-- Settings: `setWorld(name)`, `setTakenMinutes(m)`, `setTheme(t)`, `setAdvanced(on)`, `setXpMode(m)`, `setHoursPerDay(h)`, `logBoard()` (Silver/Gold observation, with each offer's Preferred/Unwanted tags and the list sizes)
+- Elite Bounty Points shop: `setBountyUpgrade(key, on)`, `setEbp(n)`
+- Settings: `setWorld(name)`, `setTakenMinutes(m)`, `setTheme(t)`, `setAdvanced(on)`, `setXpMode(m)`, `setHoursPerDay(h)`, `logBoard()` (Silver/Gold/Platinum observation, Elite marked, with each offer's Preferred/Unwanted tags and the list sizes), `setOfferOdds({silver?, gold?, platinum?})`
 - Backup: `exportBackup() → json`, `restoreBackup(json)`
 
 ## View models (`app/views.js`)
