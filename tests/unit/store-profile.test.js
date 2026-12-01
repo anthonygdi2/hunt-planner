@@ -62,7 +62,11 @@ test("bounty: the current shape, and migrated from board, reroll, planner diff a
   assert.deepEqual(readBounty(undefined, {}, ctx), { difficulty: "master", tokens: null, mode: "offers", offers: [0, 1, 2].map(() => ({ slug: null, kills: null, kind: "normal", exp: null })), active: null, zeroChecked: null });
   // New data wins over the old fields; an active mode without an active bounty falls back to offers.
   const cur = readBounty({ diff: "beginner", bounty: { difficulty: "adept", tokens: 12, mode: "active", active: { slug: "gorerilla", kills: 300, killsLeft: 500, kind: "gold" }, offers: [] } }, { reroll: { left: 2 } }, ctx);
-  assert.deepEqual([cur.difficulty, cur.tokens, cur.mode, cur.active.killsLeft], ["adept", 10, "active", 300], "tokens capped at 10, kills left at kills");
+  assert.deepEqual([cur.difficulty, cur.tokens, cur.mode, cur.active.killsLeft], ["adept", 12, "active", 300], "tokens kept up to 20 (the model caps them per character), kills left at kills");
+  assert.equal(readBounty({ bounty: { tokens: 25 } }, {}, ctx).tokens, 20, "no character holds more than 20");
+  // Platinum offers (Winter Update 2026) read as Platinum; an unknown kind as Normal.
+  const plat = readBounty({ bounty: { mode: "offers", offers: [{ slug: "gorerilla", kind: "platinum" }, { slug: "gorerilla", kind: "diamond" }] } }, {}, ctx);
+  assert.deepEqual(plat.offers.map((o) => o.kind), ["platinum", "normal", "normal"]);
   assert.equal(readBounty({ bounty: { mode: "active", active: { slug: "unknown" } } }, {}, ctx).mode, "offers");
   // The day the player last confirmed having no tokens (server day).
   assert.equal(readBounty({ bounty: { tokens: 0, zeroChecked: "2026-10-21" } }, {}, ctx).zeroChecked, "2026-10-21");

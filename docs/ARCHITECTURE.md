@@ -193,6 +193,20 @@ One function per screen, as built: `headerView`, `firstRunView`, `charactersPage
 - `screens/`: plan, spots, spot, creatures, creature, weekly, log, characters, firstRun. Each exports `render(view, ui, on)` returning its element; the shell re-renders the whole screen on every state change.
 - Rules from the design: no modal pop-ups; one gold primary action per screen; 44px tap targets; 16px inputs; never color alone; `aria-*` as listed in the components spec; typographic quotes and apostrophes in visible text.
 
+## Winter Update 2026 contracts
+
+The facts and open questions are in `docs/WINTER_2026_UPDATE.md`. Each slice writes its contract here before its code. Rule for every slice: each new setting defaults to the old behavior (no Elite, no upgrades, token cap 10, no Platinum offers), so the golden output doesn't move for a character that uses none of it.
+
+**S1 Rules** (`src/data/rules.js`, no state, no action, no view-model fields)
+
+- `KIND_MULT.platinum = 8`. `OFFER_KINDS` (`store/schema.js`) and the readers accept `"platinum"`; a stored Platinum offer reads as Platinum (an older build reads it as Normal).
+- `ELITE {rewardMult: 2, killRateFactor: 0.75, damageTaken: 1.75, damageDealt: 0.75, points {beginner 1, adept 10, expert 30, master 60}}`; dust equals points; both × `KIND_MULT`. `rewardMult` combined with rarity and `killRateFactor` (a model default, not a game fact) are marked unverified.
+- `LEVEL_REQ {beginner 0, adept 30, expert 150, master 400}` for bounty and weekly alike; `WEEKLY_MIN_LEVEL` is the same object, kept for its callers.
+- `TOKEN_CAP {base: 10, doubled: 20}` and `tokenCap(doubled) → 10 | 20`. Callers that clamped to 10 take a cap: `readReroll(r, cap = 10)`, `solvePlan(model, hpd, cap = 10)` (`h` has cap + 1 entries; `contValue` reads the cap from `h.length`), `planChain` ctx `tokenCap` (default 10), the app's `setTokens` / `finishedBounty` through `model.tokenCap()` (10 until S2). `readBounty` clamps stored tokens to 20 (any cap a character can have); the model clamps to the character's cap.
+- `EBP_SHOP {weeklyTalisman: 2500, doubleTokenCap: 1000, promotionPoints: 50}` and `promotionPointCost(n) → 50n² − 50n + 100` for n 1–50, else null.
+- `RARITY_CAPS {silver: 75, gold: 20, platinum: 5}`: documented, not used by the model yet.
+- `kindOdds(odds) → [normal, silver, gold, platinum?]`: Platinum is listed only when `odds.platinum` is above 0, so without it the model is exactly what it was. `loggedOdds` and `blendedOdds` count Platinum (`platinum` in percent; the guess has none). `model.offerOdds()` still passes Silver and Gold only (Platinum odds come in S8).
+
 ## Decisions
 
 Dated so later sessions know what's settled.

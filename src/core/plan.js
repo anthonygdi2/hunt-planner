@@ -249,12 +249,12 @@ export function planOptions({ index, offers, hours, team, inLens, valueAt, scale
 // "Where should I hunt right now?" as steps. Options (planOptions' result) run best first, skipping spots marked taken
 // lately, until one is worth less than a reroll; spots marked free lately move to the front. The chain then ends with
 // Reroll, or with no tokens, Hunt.
-// ctx: {diff, now (ms), marks (spot id → {state, at}), tokens (0..TOKEN_CAP), tokensUnknown (rerolls left never set),
+// ctx: {diff, now (ms), marks (spot id → {state, at}), tokens (0..tokenCap), tokenCap (10, or 20 with the upgrade; 10 when missing), tokensUnknown (rerolls left never set),
 // hpd (hours per day), solve(model, hpd) → reroll plan, occupancy (counts, optional), world, markMinutes}.
 // Returns {steps [{kind, text, why, ...}], notes, options, chosen, skipped, cutoff, tokens, hours, pct, pool}.
 export function planChain(po, ctx) {
   const now = ctx.now, marks = ctx.marks || {}, unknown = !!ctx.tokensUnknown;
-  const tokens = Math.max(0, Math.min(TOKEN_CAP, Math.floor(ctx.tokens)));
+  const tokens = Math.max(0, Math.min(ctx.tokenCap || TOKEN_CAP.base, Math.floor(ctx.tokens)));
   const options = po.options, offers = po.offers, sc = po.sc, worth = po.worth, H = po.hours, pct = sc.pct;
 
   // The reroll threshold for each option, on the same scale. Hunting the held task's creature is the Take decision for

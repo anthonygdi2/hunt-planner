@@ -1,6 +1,6 @@
 // Document paths and shapes. Each reader takes whatever is stored and returns a valid current-shape value with
 // defaults; none throws on bad data. Writers elsewhere write these shapes.
-import { TASK, KIND_MULT, PREY, PREY_SLOTS, VOCATIONS, TALISMAN } from "../data/rules.js";
+import { TASK, KIND_MULT, PREY, PREY_SLOTS, VOCATIONS, TALISMAN, TOKEN_CAP } from "../data/rules.js";
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -279,12 +279,14 @@ export function readHunting(st) {
 }
 
 // ---------- the bounty: profiles/{pid}/planner/state, field bounty ----------
-// {difficulty, tokens (0-10, or null when never set), mode "offers" | "active", offers [3] {slug, kills, kind, exp},
+// {difficulty, tokens (0-20, the most any character can hold, or null when never set; the model clamps to the
+// character's cap), mode "offers" | "active", offers [3] {slug, kills, kind, exp},
 // active {slug, kills, killsLeft, kind, exp, since} or null}. Older data: tokens from the profile's reroll.left, offers
 // from its board (names matched by slugOf), difficulty from the planner's diff, and the held offer becomes the active
 // bounty with killsLeft = kills − the kills typed as done (kills counted from logged hunts are left out).
 // ctx: {known(slug), slugOf(name) → slug or null}.
-export const OFFER_KINDS = ["normal", "silver", "gold"];
+// Platinum since the Winter Update 2026; an older build reads a Platinum offer as Normal.
+export const OFFER_KINDS = ["normal", "silver", "gold", "platinum"];
 export const blankOffer = () => ({ slug: null, kills: null, kind: "normal", exp: null });
 function readOffer(o, ctx) {
   if (!o || typeof o !== "object") return blankOffer();
@@ -302,12 +304,12 @@ export function readBounty(plState, profile, ctx) {
   const offers = (list) => [0, 1, 2].map((i) => readOffer((list || [])[i], ctx));
   if (b && typeof b === "object") {
     const active = readActive(b.active, ctx);
-    return { difficulty: TASK[b.difficulty] ? b.difficulty : "master", tokens: b.tokens == null ? null : Math.max(0, Math.min(10, Math.floor(Number(b.tokens)) || 0)),
+    return { difficulty: TASK[b.difficulty] ? b.difficulty : "master", tokens: b.tokens == null ? null : Math.max(0, Math.min(TOKEN_CAP.doubled, Math.floor(Number(b.tokens)) || 0)),
       mode: b.mode === "active" && active ? "active" : "offers", offers: offers(Array.isArray(b.offers) ? b.offers : []), active,
       zeroChecked: typeof b.zeroChecked === "string" ? b.zeroChecked : null };
   }
   const p = profile || {}, reroll = p.reroll || {}, board = p.board || {}, h = st.held;
-  const left = reroll.left == null ? null : Math.max(0, Math.min(10, parseInt(reroll.left, 10) || 0));
+  const left = reroll.left == null ? null : Math.max(0, Math.min(TOKEN_CAP.doubled, parseInt(reroll.left, 10) || 0));
   let active = null;
   if (h && typeof h === "object" && ctx.known(h.slug)) {
     const kills = plNum(h.kills, 1, 100000), done = plNum(h.done, 0, 100000) || 0;

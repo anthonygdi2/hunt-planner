@@ -1,7 +1,7 @@
 // The app's model of one character at one moment: compute()'s result plus the functions screens and view models need
 // on top of it (numbers per creature, the reroll model, weekly tasks, the planner). Everything is a function of the
 // state, the derived values and `now`, so the same model backs the screens, the view models and the golden capture.
-import { VOCATIONS, SLOTS, DIFFICULTIES } from "../data/rules.js";
+import { VOCATIONS, SLOTS, DIFFICULTIES, tokenCap as capOf } from "../data/rules.js";
 import { compute, ownHunts } from "./compute.js";
 import { readSources, readSettings, readGoal, readBounty, readOfferOdds, readOfferLog, readTalisman } from "../store/schema.js";
 import { norm } from "../core/text.js";
@@ -47,14 +47,16 @@ export function makeModel(state, derived, now, opts) {
   const eff = (c) => effective(entries[c.slug], d.derived[c.slug]);
   const metricsFor = (c, rec, diff, kills, mult, rewardExp) => metrics(c, rec, Object.assign(d.ctx(diff), { kills, mult, rewardExp }));
   const boardDiff = () => (state.difficulty === "all" ? "master" : state.difficulty);
-  // The bounty (store readBounty): difficulty, reroll tokens, offers or the active bounty. Tokens never set are assumed
-  // (ASSUMED_TOKENS, with assumed: true), so the plan still weighs a reroll until the player sets theirs.
+  // The character's reroll token cap: 10 (the Double Reroll Token Cap upgrade, 20, arrives with its setting).
+  const tokenCap = () => capOf(false);
+  // The bounty (store readBounty): difficulty, reroll tokens (at most the cap), offers or the active bounty. Tokens never
+  // set are assumed (ASSUMED_TOKENS, with assumed: true), so the plan still weighs a reroll until the player sets theirs.
   const bounty = () => {
     const b = readBounty(plState, p, { known: (s) => !!catalog.bySlug[s], slugOf: (name) => { const c = catalog.byName[norm(name || "")]; return c ? c.slug : null; } });
-    return Object.assign(b, b.tokens == null ? { tokens: ASSUMED_TOKENS, assumed: true } : { assumed: false });
+    return Object.assign(b, b.tokens == null ? { tokens: ASSUMED_TOKENS, assumed: true, cap: tokenCap() } : { tokens: Math.min(b.tokens, tokenCap()), assumed: false, cap: tokenCap() });
   };
   // Reroll settings: tokens from the bounty; hours per day and the unknown-creature assumption from the profile.
-  const rerollSettings = () => { const b = bounty(); return readReroll(Object.assign({}, p.reroll, { left: b.tokens })); };
+  const rerollSettings = () => { const b = bounty(); return readReroll(Object.assign({}, p.reroll, { left: b.tokens }), tokenCap()); };
   // Silver and Gold: the character's own odds (typed), else the guess blended with its logged offers (n of them; 0:
   // the guess as it is); the logged offers.
   const offerOdds = () => {
@@ -91,15 +93,15 @@ export function makeModel(state, derived, now, opts) {
     const scale = commonMax(own), models = {}, set = rerollSettings(), b = bounty(), diffs = cache.diffs || (cache.diffs = {});
     DIFFICULTIES.forEach((x, i) => { models[x] = own[i] && corePoolModel(x, Object.assign(poolArgs(x), { scale })); });
     const solve = (m) => {
-      const key = planKey(m, set.hpd), c = diffs[m.diff];
-      if (!c || c.key !== key) diffs[m.diff] = { key, plan: solvePlan(m, set.hpd) };
+      const key = planKey(m, set.hpd, tokenCap()), c = diffs[m.diff];
+      if (!c || c.key !== key) diffs[m.diff] = { key, plan: solvePlan(m, set.hpd, tokenCap()) };
       return diffs[m.diff].plan;
     };
     return (compared = compareDifficulties(models, solve, { tokens: set.left, current: b.difficulty, active: b.mode === "active" && !!b.active }));
   };
   const rerollPlan = (model, hpd) => {
-    const key = planKey(model, hpd);
-    if (cache.key !== key) { cache.key = key; cache.plan = solvePlan(model, hpd); }
+    const key = planKey(model, hpd, tokenCap());
+    if (cache.key !== key) { cache.key = key; cache.plan = solvePlan(model, hpd, tokenCap()); }
     return cache.plan;
   };
   // The offers being chosen from (none once a bounty is picked), as {slug, name, kills, kind, exp}.
@@ -173,7 +175,7 @@ export function makeModel(state, derived, now, opts) {
   const planChain = (o) => {
     o = o || {};
     const set = rerollSettings(), po = planOptions(o);
-    return corePlanChain(po, { t, diff: po.diff, now: o.now != null ? o.now : now, marks: o.marks, tokens: o.tokens != null ? o.tokens : set.left,
+    return corePlanChain(po, { t, diff: po.diff, now: o.now != null ? o.now : now, marks: o.marks, tokens: o.tokens != null ? o.tokens : set.left, tokenCap: tokenCap(),
       tokensUnknown: o.tokensUnknown, hpd: set.hpd, solve: rerollPlan, occupancy: o.occupancy, world: o.world, markMinutes: settings.takenMinutes });
   };
   // The planner's own context for planChain and planOptions: its saved session length, difficulty, held offer, today's
@@ -182,7 +184,7 @@ export function makeModel(state, derived, now, opts) {
   const plannerCtx = (extra) => Object.assign({ hours: plState.fixedHours, tokensUnknown: !rerollSettings().hasLeft, diff: bounty().difficulty, held: held(), today: today(),
     travel: plState.travel, blocked: plState.noAccess, occupancy: pl.occupancy, world: settings.world }, extra || {});
 
-  return { derived: d, now, sources, settings, bounty, weights, chalRates, slots, minLevelFor, lockedFor, ratingOf, eff, metricsFor, boardDiff, rerollSettings, offerOdds, offerLog, boardLogged, poolModel, rerollPlan, difficultyCompare,
+  return { derived: d, now, sources, settings, bounty, weights, chalRates, slots, minLevelFor, lockedFor, ratingOf, eff, metricsFor, boardDiff, tokenCap, rerollSettings, offerOdds, offerLog, boardLogged, poolModel, rerollPlan, difficultyCompare,
     boardOffers, weekly, weeklyRows, openWeeklies, weeklyBonus, held, today, todayFactor, spotIndex, spotNums, heldTask, spotValue, plScale, spotScores,
     planOffers, lensCheck, noNumsWhy, planOptions, planChain, plannerCtx, preyAdvice };
 }

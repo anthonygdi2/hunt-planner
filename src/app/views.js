@@ -2,7 +2,7 @@
 // (app/lang.js): strings are written in English and translated with t(); tables keep English marked with _() and are
 // translated where they're shown.
 
-import { VOCATIONS, PREY, PREY_SLOTS, EXP_EVENTS, SLOTS } from "../data/rules.js";
+import { VOCATIONS, PREY, PREY_SLOTS, EXP_EVENTS, SLOTS, TOKEN_CAP } from "../data/rules.js";
 import { readSources, readHuntSources, sourcesPreset, SOURCE_PRESETS, readSettings, TAKEN_MINUTES, THEMES, readGoal, readHunting, LEVEL_WINDOWS, readTalisman } from "../store/schema.js";
 import { huntKey } from "../store/migrate.js";
 import { GOAL_KEYS, PRESET_IDS, presetOf } from "../core/score.js";
@@ -145,6 +145,7 @@ export function bountyView(b, catalog, slots, cmp, odds) {
     : n ? { set: true, value: t.n(n, "{n} offer", "{n} offers") + " · " + tokens } : b.tokens != null ? { set: true, value: t("No offers") + " · " + tokens } : { set: false, value: "" };
   return {
     chip: Object.assign({ label: t("Bounty"), warn: b.tokens === 0 }, chip), mode: active ? "active" : "offers", difficulty: b.difficulty, tokens: b.tokens,
+    tokenCap: b.cap || TOKEN_CAP.base,
     tokensNote: b.assumed ? t("Assumed. Set what you have in game.") : b.tokens === 0 ? t("None left: the plan won’t suggest a reroll.") : "",
     difficulties: diffOptions(),
     intro: active ? t("Your active bounty, as the game shows it.") : t("The three offers on your board."),

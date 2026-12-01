@@ -98,7 +98,7 @@ export function bountyEditor(view, on) {
     h("div", { class: "hp-inline" },
       h("label", { class: "hp-field" }, t("Difficulty"), h("select", { id: "bounty-diff", class: "hp-select", onChange: (e) => on.difficulty(e.target.value) },
         view.difficulties.map((d) => h("option", { value: d.value, selected: d.value === view.difficulty }, d.label)))),
-      h("div", { class: "hp-field" }, t("Reroll tokens"), stepper({ id: "bounty-tokens", label: t("Reroll tokens"), value: view.tokens, min: 0, max: 10, onSet: on.tokens }),
+      h("div", { class: "hp-field" }, t("Reroll tokens"), stepper({ id: "bounty-tokens", label: t("Reroll tokens"), value: view.tokens, min: 0, max: view.tokenCap, onSet: on.tokens }),
         view.tokensNote ? h("span", { id: "bounty-tokens-note", class: "hp-caption warn" }, view.tokensNote) : null)),
     view.advice ? difficultyAdvice(view.advice) : null,
     h("div", { class: "hp-lists-line" }, h("span", { class: "hp-small" }, view.lists),

@@ -2,7 +2,7 @@
 // updating the state at once), and the model of the active character derived from it. The UI subscribes, renders
 // view models from it and calls its actions; it keeps no game state of its own.
 import { bestiaryOf } from "../core/metrics.js";
-import { VOCATIONS, TASK, TOKEN_CAP, PREY, PREY_SLOTS, SLOTS, TALISMAN } from "../data/rules.js";
+import { VOCATIONS, TASK, PREY, PREY_SLOTS, SLOTS, TALISMAN } from "../data/rules.js";
 import { occKey, markAge } from "../core/occupancy.js";
 import { serverDay, weekKey } from "../core/weekly.js";
 import { norm, slugify, parseNum } from "../core/text.js";
@@ -355,7 +355,7 @@ export function createApp({ data, prefs, now, browserLang }) {
     // The bounty (planner state `bounty`; reroll tokens also kept in step in the profile's reroll.left for older builds).
     setDifficulty(d) { if (TASK[d]) saveBounty({ difficulty: d }); },
     setTokens(n) {
-      n = Math.max(0, Math.min(TOKEN_CAP, Math.floor(Number(n)) || 0));
+      n = Math.max(0, Math.min(model().tokenCap(), Math.floor(Number(n)) || 0));
       saveBounty({ tokens: n });
       updateCharacter({ reroll: Object.assign({}, (profile() || {}).reroll, { left: n }) });
     },
@@ -394,7 +394,7 @@ export function createApp({ data, prefs, now, browserLang }) {
       learnReward(b.difficulty, a);
     },
     // Finished it: +1 token (at most 10), the bounty clears, back to choosing offers.
-    finishedBounty() { const b = model().bounty(); endBounty(b.assumed ? null : Math.min(TOKEN_CAP, b.tokens + 1)); },
+    finishedBounty() { const b = model().bounty(); endBounty(b.assumed ? null : Math.min(model().tokenCap(), b.tokens + 1)); },
     // Rerolled: a fully typed board is logged first (in every mode), then −1 token, and offers and any active bounty clear.
     rerolled() { logOffers(-1); const b = model().bounty(); endBounty(b.assumed ? null : Math.max(0, b.tokens - 1)); },
     // At 0 tokens the player says they really have none (the daily one claimed too): the Plan's check stays away until

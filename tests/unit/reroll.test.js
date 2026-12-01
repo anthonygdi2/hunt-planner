@@ -41,7 +41,7 @@ test("pool model", () => {
   assert.equal(m.known, 4, "the blocked creature has no value");
   assert.equal(m.best, 1);
   assert.equal(m.medKph, 450);
-  assert.deepEqual(m.kinds, [1, 0, 0], "no Silver or Gold: normal offers only");
+  assert.deepEqual(m.kinds, [1, 0, 0], "no Silver, Gold or Platinum: normal offers only");
   assert.equal(m.pts.length, 5 * 3);
   assert.ok(Math.abs(m.pts.reduce((a, p) => a + p.p, 0) - 1) < 1e-12, "probabilities add up to 1");
   assert.deepEqual(m.pts.slice(0, 3).map((p) => p.v), [0, 0, 0], "blocked offers are worth 0");
@@ -59,27 +59,50 @@ test("pool model", () => {
   assert.ok(Math.abs(g.pts.reduce((a, p) => a + p.p, 0) - 1) < 1e-12, "still adds up to 1");
   // Without odds: the guess in rules.js.
   const d = poolModel("master", ctx({ odds: undefined }));
-  assert.ok(Math.abs(d.kinds[0] - 0.88) < 1e-12 && d.kinds[1] === 0.1 && d.kinds[2] === 0.02, "10% Silver, 2% Gold");
+  assert.ok(Math.abs(d.kinds[0] - 0.88) < 1e-12 && d.kinds[1] === 0.1 && d.kinds[2] === 0.02 && d.kinds.length === 3, "10% Silver, 2% Gold, no Platinum");
 });
 
 test("Silver and Gold odds", () => {
   assert.deepEqual(kindOdds({ silver: 25, gold: 5 }), [0.7, 0.25, 0.05]);
-  assert.deepEqual(kindOdds({ silver: 0, gold: 0 }), [1, 0, 0]);
+  assert.deepEqual(kindOdds({ silver: 0, gold: 0, platinum: 0 }), [1, 0, 0], "Platinum listed only above 0");
+  assert.deepEqual(kindOdds({ silver: 20, gold: 5, platinum: 5 }), [0.7, 0.2, 0.05, 0.05]);
   assert.equal(kindOdds({ silver: 60, gold: 50 })[0], 0, "never below 0");
   // Logged offers, over every difficulty.
-  assert.deepEqual(loggedOdds({}), { n: 0, silver: null, gold: null });
-  assert.deepEqual(loggedOdds(undefined), { n: 0, silver: null, gold: null });
+  assert.deepEqual(loggedOdds({}), { n: 0, silver: null, gold: null, platinum: null });
+  assert.deepEqual(loggedOdds(undefined), { n: 0, silver: null, gold: null, platinum: null });
   const log = { master: [{ kind: "normal" }, { kind: "silver" }, { kind: "gold" }, { kind: "normal" }], expert: [{ kind: "silver" }] };
-  assert.deepEqual(loggedOdds(log), { n: 5, silver: 40, gold: 20 });
+  assert.deepEqual(loggedOdds(log), { n: 5, silver: 40, gold: 20, platinum: 0 });
+  assert.deepEqual(loggedOdds({ master: [{ kind: "platinum" }, { kind: "normal" }] }), { n: 2, silver: 0, gold: 0, platinum: 50 });
   // With none typed the plan blends the guess with the log: the guess counts as 50 offers.
-  assert.deepEqual(blendedOdds({}), { silver: 10, gold: 2, n: 0 });
-  assert.deepEqual(blendedOdds(null, { silver: 20, gold: 5 }), { silver: 20, gold: 5, n: 0 });
+  assert.deepEqual(blendedOdds({}), { silver: 10, gold: 2, platinum: 0, n: 0 });
+  assert.deepEqual(blendedOdds(null, { silver: 20, gold: 5 }), { silver: 20, gold: 5, platinum: 0, n: 0 });
   const fifty = { master: Array.from({ length: 30 }, (_, i) => ({ kind: i < 6 ? "silver" : "normal" })), expert: Array.from({ length: 20 }, () => ({ kind: "normal" })) };
   const b = blendedOdds(fifty);
   assert.equal(b.n, 50);
   assert.ok(Math.abs(b.silver - (10 * 50 + 6 * 100) / 100) < 1e-9, "6 Silver in 50 offers and the guess's 5 in 50: 11%");
   assert.ok(Math.abs(b.gold - (2 * 50 + 0) / 100) < 1e-9, "no Gold logged halves the guess: 1%");
   assert.ok(Math.abs(blendedOdds(fifty, null, 450).silver - (10 * 450 + 600) / 500) < 1e-9, "a heavier guess moves less");
+  assert.equal(b.platinum, 0, "no Platinum guessed or logged");
+  assert.ok(Math.abs(blendedOdds({ master: [{ kind: "platinum" }] }).platinum - 100 / 51) < 1e-9, "one Platinum in one offer, against 50 guessed at 0%");
+});
+
+test("Platinum offers weigh eight times, and only when their odds are above 0", () => {
+  const plain = poolModel("master", ctx({ odds: { silver: 10, gold: 2 } })), zero = poolModel("master", ctx({ odds: { silver: 10, gold: 2, platinum: 0 } }));
+  assert.deepEqual(zero.pts, plain.pts, "0% Platinum changes nothing");
+  const plat = poolModel("master", ctx({ odds: { silver: 10, gold: 2, platinum: 5 } }));
+  assert.equal(plat.pts.length, plain.pts.length * 4 / 3, "a fourth kind of offer to weigh");
+  assert.ok(solvePlan(plat, 3).h[5] > solvePlan(plain, 3).h[5], "Platinum makes a fresh board worth more");
+});
+
+test("the token cap: 10, or 20 with the upgrade", () => {
+  assert.equal(readReroll({ left: 14 }, 20).left, 14);
+  assert.equal(readReroll({ left: 25 }, 20).left, 20);
+  const m = poolModel("master", ctx()), ten = solvePlan(m, 3), twenty = solvePlan(m, 3, 20);
+  assert.equal(ten.h.length, 11);
+  assert.equal(twenty.h.length, 21);
+  assert.equal(twenty.cap, 20);
+  for (let s = 1; s <= 10; s++) assert.ok(twenty.h[s] >= ten.h[s] - 1e-6 * ten.h[s], "room for more tokens is never worth less: h[" + s + "]");
+  assert.notEqual(planKey(m, 3, 10), planKey(m, 3, 20), "the cap is part of the cache key");
 });
 
 test("more Silver and Gold make rerolling worth more", () => {
