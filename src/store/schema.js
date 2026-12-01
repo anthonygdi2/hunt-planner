@@ -157,6 +157,9 @@ export function readHunt(id, v) {
   x.by = { pid: typeof by.pid === "string" && by.pid ? by.pid : null, name: typeof by.name === "string" && by.name.trim() ? by.name.trim().slice(0, 40) : null };
   const b = readBoosts(v.boosts);
   if (b) x.boosts = b; else delete x.boosts;
+  // Logged on an Elite task (Winter Update 2026): its bounty creature's kills count for Elite numbers only. Set only
+  // when stored true, so other hunts read as before.
+  if (v.elite === true) x.elite = true; else delete x.elite;
   return x;
 }
 // The loot bonuses on during a hunt (since November 14, 2026; hunts logged before have none): {boosted (slug or null),
@@ -280,24 +283,25 @@ export function readHunting(st) {
 
 // ---------- the bounty: profiles/{pid}/planner/state, field bounty ----------
 // {difficulty, tokens (0-20, the most any character can hold, or null when never set; the model clamps to the
-// character's cap), mode "offers" | "active", offers [3] {slug, kills, kind, exp},
-// active {slug, kills, killsLeft, kind, exp, since} or null}. Older data: tokens from the profile's reroll.left, offers
+// character's cap), mode "offers" | "active", offers [3] {slug, kills, kind, exp, elite},
+// active {slug, kills, killsLeft, kind, exp, elite, since} or null}. elite (Winter Update 2026): the task is Elite,
+// false unless stored true; an older build drops it on its next save of the bounty. Older data: tokens from the profile's reroll.left, offers
 // from its board (names matched by slugOf), difficulty from the planner's diff, and the held offer becomes the active
 // bounty with killsLeft = kills − the kills typed as done (kills counted from logged hunts are left out).
 // ctx: {known(slug), slugOf(name) → slug or null}.
 // Platinum since the Winter Update 2026; an older build reads a Platinum offer as Normal.
 export const OFFER_KINDS = ["normal", "silver", "gold", "platinum"];
-export const blankOffer = () => ({ slug: null, kills: null, kind: "normal", exp: null });
+export const blankOffer = () => ({ slug: null, kills: null, kind: "normal", exp: null, elite: false });
 function readOffer(o, ctx) {
   if (!o || typeof o !== "object") return blankOffer();
   const slug = o.slug && ctx.known(o.slug) ? o.slug : (o.name ? ctx.slugOf(o.name) : null);
-  return { slug: slug || null, kills: plNum(o.kills, 1, 100000), kind: OFFER_KINDS.indexOf(o.kind) !== -1 ? o.kind : "normal", exp: plNum(o.exp, 1, 1e13) };
+  return { slug: slug || null, kills: plNum(o.kills, 1, 100000), kind: OFFER_KINDS.indexOf(o.kind) !== -1 ? o.kind : "normal", exp: plNum(o.exp, 1, 1e13), elite: o.elite === true };
 }
 function readActive(a, ctx) {
   if (!a || typeof a !== "object" || !ctx.known(a.slug)) return null;
   const kills = plNum(a.kills, 1, 100000), left = plNum(a.killsLeft, 0, 100000);
   return { slug: a.slug, kills, killsLeft: left != null ? (kills ? Math.min(left, kills) : left) : kills, kind: OFFER_KINDS.indexOf(a.kind) !== -1 ? a.kind : "normal",
-    exp: plNum(a.exp, 1, 1e13), since: typeof a.since === "string" ? a.since : null };
+    exp: plNum(a.exp, 1, 1e13), elite: a.elite === true, since: typeof a.since === "string" ? a.since : null };
 }
 export function readBounty(plState, profile, ctx) {
   const st = plState && typeof plState === "object" ? plState : {}, b = st.bounty;
@@ -314,7 +318,7 @@ export function readBounty(plState, profile, ctx) {
   if (h && typeof h === "object" && ctx.known(h.slug)) {
     const kills = plNum(h.kills, 1, 100000), done = plNum(h.done, 0, 100000) || 0;
     active = { slug: h.slug, kills, killsLeft: kills != null ? Math.max(0, kills - done) : null, kind: OFFER_KINDS.indexOf(h.kind) !== -1 ? h.kind : "normal",
-      exp: plNum(h.exp, 1, 1e13), since: typeof h.since === "string" ? h.since : null };
+      exp: plNum(h.exp, 1, 1e13), elite: false, since: typeof h.since === "string" ? h.since : null };
   }
   return { difficulty: TASK[st.diff] ? st.diff : "master", tokens: left, mode: active ? "active" : "offers", offers: offers(Array.isArray(board.offers) ? board.offers : []), active,
     zeroChecked: null };
@@ -340,6 +344,16 @@ export function readOfferLog(v) {
   });
   return out;
 }
+
+// ---------- the Elite Bounty Points shop: the profile's bountyUpgrades and ebp (Winter Update 2026) ----------
+// {weeklyTalisman, doubleTokenCap}: bought in the Hunting Task Shop; each false unless stored true.
+export function readBountyUpgrades(p) {
+  const u = p && p.bountyUpgrades && typeof p.bountyUpgrades === "object" ? p.bountyUpgrades : {};
+  return { weeklyTalisman: u.weeklyTalisman === true, doubleTokenCap: u.doubleTokenCap === true };
+}
+// The Elite Bounty Points balance as the game shows it (a whole number up to 10,000,000), or null when not typed.
+export const EBP_MAX = 10000000;
+export function readEbp(p) { const n = plNum(p && p.ebp, 0, EBP_MAX); return n == null ? null : Math.floor(n); }
 
 // ---------- the Bounty Talisman: the profile's talisman and bestiaryBonus ----------
 // {loot, bestiary, damage, leech}: the Talisman's more-loot and double-bestiary chances and its damage and life leech

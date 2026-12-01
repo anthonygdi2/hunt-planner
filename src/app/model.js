@@ -3,7 +3,7 @@
 // state, the derived values and `now`, so the same model backs the screens, the view models and the golden capture.
 import { VOCATIONS, SLOTS, DIFFICULTIES, tokenCap as capOf } from "../data/rules.js";
 import { compute, ownHunts } from "./compute.js";
-import { readSources, readSettings, readGoal, readBounty, readOfferOdds, readOfferLog, readTalisman } from "../store/schema.js";
+import { readSources, readSettings, readGoal, readBounty, readOfferOdds, readOfferLog, readTalisman, readBountyUpgrades, readEbp } from "../store/schema.js";
 import { norm } from "../core/text.js";
 import { effective } from "../core/numbers.js";
 import { metrics } from "../core/metrics.js";
@@ -47,8 +47,10 @@ export function makeModel(state, derived, now, opts) {
   const eff = (c) => effective(entries[c.slug], d.derived[c.slug]);
   const metricsFor = (c, rec, diff, kills, mult, rewardExp) => metrics(c, rec, Object.assign(d.ctx(diff), { kills, mult, rewardExp }));
   const boardDiff = () => (state.difficulty === "all" ? "master" : state.difficulty);
-  // The character's reroll token cap: 10 (the Double Reroll Token Cap upgrade, 20, arrives with its setting).
-  const tokenCap = () => capOf(false);
+  // The Elite Bounty Points shop's upgrades the character bought, and its Elite Bounty Points (null when not typed).
+  const upgrades = () => Object.assign(readBountyUpgrades(p), { ebp: readEbp(p) });
+  // The character's reroll token cap: 10, or 20 with the Double Reroll Token Cap.
+  const tokenCap = () => capOf(readBountyUpgrades(p).doubleTokenCap);
   // The bounty (store readBounty): difficulty, reroll tokens (at most the cap), offers or the active bounty. Tokens never
   // set are assumed (ASSUMED_TOKENS, with assumed: true), so the plan still weighs a reroll until the player sets theirs.
   const bounty = () => {
@@ -184,7 +186,7 @@ export function makeModel(state, derived, now, opts) {
   const plannerCtx = (extra) => Object.assign({ hours: plState.fixedHours, tokensUnknown: !rerollSettings().hasLeft, diff: bounty().difficulty, held: held(), today: today(),
     travel: plState.travel, blocked: plState.noAccess, occupancy: pl.occupancy, world: settings.world }, extra || {});
 
-  return { derived: d, now, sources, settings, bounty, weights, chalRates, slots, minLevelFor, lockedFor, ratingOf, eff, metricsFor, boardDiff, tokenCap, rerollSettings, offerOdds, offerLog, boardLogged, poolModel, rerollPlan, difficultyCompare,
+  return { derived: d, now, sources, settings, bounty, weights, chalRates, slots, minLevelFor, lockedFor, ratingOf, eff, metricsFor, boardDiff, upgrades, tokenCap, rerollSettings, offerOdds, offerLog, boardLogged, poolModel, rerollPlan, difficultyCompare,
     boardOffers, weekly, weeklyRows, openWeeklies, weeklyBonus, held, today, todayFactor, spotIndex, spotNums, heldTask, spotValue, plScale, spotScores,
     planOffers, lensCheck, noNumsWhy, planOptions, planChain, plannerCtx, preyAdvice };
 }

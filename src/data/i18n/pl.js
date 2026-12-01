@@ -663,4 +663,12 @@ export default {
   "The ×{weight} model expects {expected}%; with no extra weight it would be {plain}%.": "Model ×{weight} przewiduje {expected}%; bez dodatkowej wagi byłoby {plain}%.",
   "Too few offers to tell them apart yet.": "Na razie za mało ofert, żeby je odróżnić.",
   "An Unwanted creature was offered {n} time, so Unwanted doesn’t take a creature out of the pool.": { one: "Potwór Unwanted został zaoferowany {n} raz, więc Unwanted nie usuwa potwora z puli.", few: "Potwory Unwanted zostały zaoferowane {n} razy, więc Unwanted nie usuwa potwora z puli.", many: "Potwory Unwanted zostały zaoferowane {n} razy, więc Unwanted nie usuwa potwora z puli.", other: "Potwory Unwanted zostały zaoferowane {n} raza, więc Unwanted nie usuwa potwora z puli." },
+  // Winter Update 2026: the Elite Bounty Points shop (characters.js)
+  "Elite Bounty Points shop": "Sklep Elite Bounty Points",
+  "Bounty Talisman for Weekly Tasks": "Bounty Talisman for Weekly Tasks",
+  "Your Talisman’s bonuses also count on your open weekly tasks’ creatures (not Any Creature).": "Bonusy twojego Talismanu liczą się też na potworach z otwartych zadań tygodniowych (nie na Any Creature).",
+  "Double Reroll Token Cap": "Double Reroll Token Cap",
+  "Up to 20 reroll tokens instead of 10.": "Do 20 tokenów rerolla zamiast 10.",
+  "Elite Bounty Points (optional)": "Elite Bounty Points (opcjonalnie)",
+  "Upgrades this character bought in the Hunting Task Shop. Elite bounty tasks pay the points.": "Ulepszenia, które ta postać kupiła w Hunting Task Shop. Punkty dają zadania bounty Elite.",
 };

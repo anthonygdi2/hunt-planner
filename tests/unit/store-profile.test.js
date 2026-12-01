@@ -56,10 +56,10 @@ test("bounty: the current shape, and migrated from board, reroll, planner diff a
   const old = readBounty({ diff: "expert", held: { slug: "cobra-assassin", kills: 450, done: 30, kind: "normal", since: "t" } },
     { reroll: { left: 4 }, board: { offers: [{ name: "Cobra Assassin", kills: 450, kind: "normal" }, { name: "Gorerilla", kills: 400, exp: 1627800, kind: "silver" }, { name: "", kills: null }] } }, ctx);
   assert.deepEqual(old, { difficulty: "expert", tokens: 4, mode: "active",
-    offers: [{ slug: "cobra-assassin", kills: 450, kind: "normal", exp: null }, { slug: "gorerilla", kills: 400, kind: "silver", exp: 1627800 }, { slug: null, kills: null, kind: "normal", exp: null }],
-    active: { slug: "cobra-assassin", kills: 450, killsLeft: 420, kind: "normal", exp: null, since: "t" }, zeroChecked: null }, "kills left = kills − the kills typed as done");
+    offers: [{ slug: "cobra-assassin", kills: 450, kind: "normal", exp: null, elite: false }, { slug: "gorerilla", kills: 400, kind: "silver", exp: 1627800, elite: false }, { slug: null, kills: null, kind: "normal", exp: null, elite: false }],
+    active: { slug: "cobra-assassin", kills: 450, killsLeft: 420, kind: "normal", exp: null, elite: false, since: "t" }, zeroChecked: null }, "kills left = kills − the kills typed as done");
   // No data: choosing offers, tokens never set.
-  assert.deepEqual(readBounty(undefined, {}, ctx), { difficulty: "master", tokens: null, mode: "offers", offers: [0, 1, 2].map(() => ({ slug: null, kills: null, kind: "normal", exp: null })), active: null, zeroChecked: null });
+  assert.deepEqual(readBounty(undefined, {}, ctx), { difficulty: "master", tokens: null, mode: "offers", offers: [0, 1, 2].map(() => ({ slug: null, kills: null, kind: "normal", exp: null, elite: false })), active: null, zeroChecked: null });
   // New data wins over the old fields; an active mode without an active bounty falls back to offers.
   const cur = readBounty({ diff: "beginner", bounty: { difficulty: "adept", tokens: 12, mode: "active", active: { slug: "gorerilla", kills: 300, killsLeft: 500, kind: "gold" }, offers: [] } }, { reroll: { left: 2 } }, ctx);
   assert.deepEqual([cur.difficulty, cur.tokens, cur.mode, cur.active.killsLeft], ["adept", 12, "active", 300], "tokens kept up to 20 (the model caps them per character), kills left at kills");

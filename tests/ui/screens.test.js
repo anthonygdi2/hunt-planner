@@ -58,6 +58,16 @@ test("characters page: what it shows", () => {
   assert.deepEqual([...document.querySelectorAll(".hp-credits a")].map((x) => x.getAttribute("href")).slice(-2),
     ["https://github.com/anthonygdi2/hunt-planner", "https://github.com/anthonygdi2/hunt-planner/issues"], "source code and issues");
   assert.match(document.body.textContent, /Not adjusted to you yet/);
+  // The Elite Bounty Points shop (Winter Update 2026): both upgrades off, no balance, unless set.
+  assert.equal($("#ebp-weekly").getAttribute("aria-checked"), "false");
+  assert.equal($("#ebp-cap").getAttribute("aria-checked"), "false");
+  assert.equal($("#ebp-balance").value, "");
+  const p = Object.assign({}, STATE.profiles[STATE.pid], { bountyUpgrades: { weeklyTalisman: true, doubleTokenCap: "yes" }, ebp: 2600 });
+  const $2 = mount(characters.render(charactersPageView(Object.assign({}, STATE, { profiles: Object.assign({}, STATE.profiles, { [STATE.pid]: p }) }), null), { armed: false, status: "" }, new Proxy({}, { get: () => () => {} })));
+  assert.equal($2("#ebp-weekly").getAttribute("aria-checked"), "true");
+  assert.equal($2("#ebp-cap").getAttribute("aria-checked"), "false", "only true turns an upgrade on");
+  assert.equal($2("#ebp-balance").value, "2600");
+  assert.match(document.body.textContent, /Up to 20 reroll tokens instead of 10\./);
 });
 
 test("characters page: each control calls its action", () => {
@@ -77,12 +87,16 @@ test("characters page: each control calls its action", () => {
   $("#ch-bonus").value = "25"; $("#ch-bonus").dispatchEvent(new dom.window.Event("change"));
   $("#ch-damage").value = "11"; $("#ch-damage").dispatchEvent(new dom.window.Event("change"));
   $("#ch-leech").value = "3"; $("#ch-leech").dispatchEvent(new dom.window.Event("change"));
+  $("#ebp-weekly").click();
+  $("#ebp-cap").click();
+  $("#ebp-balance").value = "1200"; $("#ebp-balance").dispatchEvent(new dom.window.Event("change"));
   $("#ch-delete").click();
   $("#bk-download").click();
   assert.deepEqual(s.calls, [
     ["switchCharacter", "b"], ["add"], ["setSources", { reference: true, otherVocation: true, older: true }],
     ["setSources", { reference: false, otherVocation: false, older: false }], ["setAdvanced", true], ["setTheme", "light"],
-    ["update", { name: "Knighty" }], ["update", { level: 616 }], ["setTakenMinutes", 120], ["talisman", { loot: "15" }], ["talisman", { bestiary: "25" }], ["talisman", { damage: "11" }], ["talisman", { leech: "3" }], ["arm", true], ["download"]]);
+    ["update", { name: "Knighty" }], ["update", { level: 616 }], ["setTakenMinutes", 120], ["talisman", { loot: "15" }], ["talisman", { bestiary: "25" }], ["talisman", { damage: "11" }], ["talisman", { leech: "3" }],
+    ["upgrade", "weeklyTalisman", true], ["upgrade", "doubleTokenCap", true], ["ebp", "1200"], ["arm", true], ["download"]]);
   // Armed: the same button deletes.
   $ = mount(characters.render(charactersPageView(STATE, null), { armed: true, status: "Backup saved." }, on));
   assert.equal($("#ch-delete").textContent, "Tap again to delete Main EK. Its logged hunts stay for your other characters.", "deleting keeps the hunts, and says so");
@@ -93,6 +107,7 @@ test("characters page: each control calls its action", () => {
   mount(characters.render(charactersPageView(Object.assign({}, STATE, { canWrite: false }), null), { armed: false, status: "" }, on));
   assert.equal(document.querySelector("#ch-name").disabled, true);
   assert.equal(document.querySelector("#src-ref").disabled, true);
+  assert.equal(document.querySelector("#ebp-cap").disabled, true);
 });
 
 test("characters page: your hunts as other vocations, and the level window", () => {

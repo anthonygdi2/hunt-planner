@@ -207,6 +207,16 @@ The facts and open questions are in `docs/WINTER_2026_UPDATE.md`. Each slice wri
 - `RARITY_CAPS {silver: 75, gold: 20, platinum: 5}`: documented, not used by the model yet.
 - `kindOdds(odds) → [normal, silver, gold, platinum?]`: Platinum is listed only when `odds.platinum` is above 0, so without it the model is exactly what it was. `loggedOdds` and `blendedOdds` count Platinum (`platinum` in percent; the guess has none). `model.offerOdds()` still passes Silver and Gold only (Platinum odds come in S8).
 
+**S2 Character settings and state**
+
+- State, per character in `profiles/{pid}`: `bountyUpgrades {weeklyTalisman, doubleTokenCap}` (booleans, false unless stored `true`) and `ebp` (the Elite Bounty Points balance as the game shows it, a whole number 0–10,000,000, or null when not typed). Readers `readBountyUpgrades(p)` and `readEbp(p)` in `store/schema.js`.
+- State, the bounty (`profiles/{pid}/planner/state` `bounty`): each offer and the active task get `elite` (boolean, false unless stored `true`); `blankOffer()` has `elite: false`. `pickOffer` carries the offer's `elite` into the active task. Older builds drop `elite` on their next bounty save (they rebuild offers field by field); that only loses the flag, never a task.
+- State, hunts (`hunts/{id}`): `elite: true` when the hunt's bounty creature was on an Elite task; absent otherwise (`readHunt` sets it only when stored `true`, so hunts without it read exactly as before).
+- Backups carry all three as stored (the profile, planner state and hunts are copied whole), and older files restore with every field defaulted.
+- Actions: `setBountyUpgrade(key, on)` (key `weeklyTalisman` or `doubleTokenCap`), `setEbp(n)` (empty clears it); `setOffer(i, {elite})` and `setActive({elite})` accept the flag; `saveHunt({..., elite})` and `editHunt(id, {elite})`.
+- Model: `model.tokenCap()` is `tokenCap(bountyUpgrades.doubleTokenCap)`; `model.upgrades()` returns the upgrades and `ebp`. With the cap back at 10, tokens above it read as 10.
+- View models: `charactersPageView().character.upgrades {weeklyTalisman, doubleTokenCap}` and `.ebp`; `bountyView().tokenCap` (the stepper's maximum). The switches sit with the Talisman on the character card (every mode, since they change the plan).
+
 ## Decisions
 
 Dated so later sessions know what's settled.

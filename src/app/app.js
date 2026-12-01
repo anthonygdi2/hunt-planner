@@ -13,7 +13,7 @@ import { PRESETS, readWeights } from "../core/score.js";
 import { boardSlotTags } from "../core/slots.js";
 import { makeRepo } from "../store/repo.js";
 import { PREF } from "../store/prefs.js";
-import { plDefaults, readSettings, sourcesPatch, SOURCE_PRESETS, readTheme, TAKEN_MINUTES, goalPatch, OFFER_KINDS, blankOffer, readOfferOdds, readTalisman, WEEKLY_SLOTS, readHunting, readHunt, readBoosts, LEVEL_WINDOWS } from "../store/schema.js";
+import { plDefaults, readSettings, sourcesPatch, SOURCE_PRESETS, readTheme, TAKEN_MINUTES, goalPatch, OFFER_KINDS, blankOffer, readOfferOdds, readTalisman, readBountyUpgrades, readEbp, EBP_MAX, WEEKLY_SLOTS, readHunting, readHunt, readBoosts, LEVEL_WINDOWS } from "../store/schema.js";
 import { makeActions } from "./actions.js";
 import { makeWatchers, mergeProfiles } from "./state.js";
 import { makeModel, makePlanCache } from "./model.js";
@@ -368,6 +368,7 @@ export function createApp({ data, prefs, now, browserLang }) {
       if ("kills" in patch) o.kills = Number(patch.kills) > 0 ? Math.min(100000, Math.floor(Number(patch.kills))) : null;
       if ("kind" in patch && OFFER_KINDS.indexOf(patch.kind) !== -1) o.kind = patch.kind;
       if ("exp" in patch) o.exp = Number(patch.exp) > 0 ? Number(patch.exp) : null;
+      if ("elite" in patch) o.elite = patch.elite === true;
       saveBounty({ offers });
       learnReward(b.difficulty, o);
     },
@@ -377,7 +378,7 @@ export function createApp({ data, prefs, now, browserLang }) {
       const b = model().bounty(), o = b.offers[i];
       if (!o || !o.slug) return;
       logOffers(i);
-      saveBounty({ mode: "active", active: { slug: o.slug, kills: o.kills, killsLeft: o.kills, kind: o.kind, exp: o.exp, since: iso() }, offers: [blankOffer(), blankOffer(), blankOffer()] });
+      saveBounty({ mode: "active", active: { slug: o.slug, kills: o.kills, killsLeft: o.kills, kind: o.kind, exp: o.exp, elite: !!o.elite, since: iso() }, offers: [blankOffer(), blankOffer(), blankOffer()] });
     },
     // The active bounty's fields, kills left included (never more than its kills).
     setActive(patch) {
@@ -390,10 +391,12 @@ export function createApp({ data, prefs, now, browserLang }) {
       if (a.kills != null && a.killsLeft != null) a.killsLeft = Math.min(a.killsLeft, a.kills);
       if ("kind" in patch && OFFER_KINDS.indexOf(patch.kind) !== -1) a.kind = patch.kind;
       if ("exp" in patch) a.exp = Number(patch.exp) > 0 ? Number(patch.exp) : null;
+      // Fixed in game once the task starts; editable here to correct a mistyped one.
+      if ("elite" in patch) a.elite = patch.elite === true;
       saveBounty({ active: a });
       learnReward(b.difficulty, a);
     },
-    // Finished it: +1 token (at most 10), the bounty clears, back to choosing offers.
+    // Finished it: +1 token (at most the character's cap), the bounty clears, back to choosing offers.
     finishedBounty() { const b = model().bounty(); endBounty(b.assumed ? null : Math.min(model().tokenCap(), b.tokens + 1)); },
     // Rerolled: a fully typed board is logged first (in every mode), then −1 token, and offers and any active bounty clear.
     rerolled() { logOffers(-1); const b = model().bounty(); endBounty(b.assumed ? null : Math.max(0, b.tokens - 1)); },
@@ -428,6 +431,19 @@ export function createApp({ data, prefs, now, browserLang }) {
         if (n >= 0 && n <= TALISMAN[k].max) { next[k] = Math.round(n * 100) / 100; ok = true; }
       });
       if (ok && Object.keys(TALISMAN).some((k) => next[k] !== cur[k])) updateCharacter({ talisman: next, bestiaryBonus: next.bestiary });
+    },
+    // The Elite Bounty Points shop's upgrades the character bought (weeklyTalisman, doubleTokenCap), stored as
+    // bountyUpgrades. Turning the token cap off leaves the stored tokens; the model reads them as at most 10.
+    setBountyUpgrade(key, on) {
+      const cur = readBountyUpgrades(profile() || {});
+      if (!(key in cur) || cur[key] === !!on) return;
+      updateCharacter({ bountyUpgrades: Object.assign({}, cur, { [key]: !!on }) });
+    },
+    // The Elite Bounty Points balance as the game shows it; empty clears it. Nothing changes for a value out of range.
+    setEbp(v) {
+      const raw = String(v == null ? "" : v).trim().replace(/[.,\s]/g, ""), n = raw === "" ? null : Number(raw);
+      if (n != null && !(Number.isInteger(n) && n >= 0 && n <= EBP_MAX)) return;
+      if (n !== readEbp(profile() || {})) updateCharacter({ ebp: n });
     },
     // Plan: Free and Taken marks (each counted once per 15 minutes toward how often the spot is free), Hunting now.
     markTaken(spotId) { mark(spotId, "taken"); },
@@ -501,8 +517,9 @@ export function createApp({ data, prefs, now, browserLang }) {
     // spot, or a variation of parentId). raidsBy: Echo Raids per creature (advanced). Saves the hunt to the shared
     // hunts at that spot (and the new spot first), with the character's vocation and level and who logged it; Hunting
     // now ends. boosts: the loot bonuses on during it (logView's boosts.value), stored on every new hunt (none on are
-    // recorded as none), the Talisman only on a hunt on the bounty. Returns the hunt's id, or null when there's nothing to save.
-    saveHunt({ preview, spot, raidsBy, boosts }) {
+    // recorded as none), the Talisman only on a hunt on the bounty. elite: the hunt's bounty task was Elite (stored only on a
+    // hunt on the bounty; the active bounty's setting when not given). Returns the hunt's id, or null when there's nothing to save.
+    saveHunt({ preview, spot, raidsBy, boosts, elite }) {
       const pid = state.pid, p = profile();
       if (!act || !pid || !p || !preview || !preview.hours || !preview.kills || !preview.kills.length) return null;
       let spotId = spot && spot.id, name;
@@ -524,6 +541,7 @@ export function createApp({ data, prefs, now, browserLang }) {
         damage: preview.damage != null ? preview.damage : null, healing: preview.healing != null ? preview.healing : null,
         kills: preview.kills.map((k) => (k.slug ? { slug: k.slug, name: k.name, count: k.count } : { name: k.name, count: k.count })), level: Number(p.level) || null, vocation: p.vocation || VOCATIONS[0],
         by: { pid, name: p.name ? String(p.name).trim().slice(0, 40) : null }, boosts: huntBoosts(boosts, task), createdAt: iso() };
+      if (task && (elite == null ? b.active.elite : elite === true)) body.elite = true;
       const raids = {};
       Object.keys(raidsBy || {}).forEach((k) => { const n = parseInt(raidsBy[k], 10); if (n >= 0 && n < 1000) raids[k] = n; });
       if (Object.keys(raids).length) body.raidsBy = raids;
@@ -540,7 +558,8 @@ export function createApp({ data, prefs, now, browserLang }) {
       changed();
     },
     // A saved hunt's vocation, level (a number, or "" for none), spot (a spot id) and loot bonuses (boosts, only when
-    // changed: a hunt logged before they were recorded keeps reading as including the Talisman until then), as corrected on the Log screen.
+    // changed: a hunt logged before they were recorded keeps reading as including the Talisman until then) and whether its
+    // bounty task was Elite (elite, only on a hunt on a bounty), as corrected on the Log screen.
     editHunt(id, patch) {
       const x = state.hunts.filter((y) => y.id === id)[0];
       if (!act || !x) return;
@@ -553,6 +572,7 @@ export function createApp({ data, prefs, now, browserLang }) {
         if (sp) { body.spotId = sp.id; body.spot = sp.name; }
       }
       if ("boosts" in patch && patch.boosts) body.boosts = huntBoosts(patch.boosts, body.task);
+      if ("elite" in patch) { if (patch.elite === true && body.task) body.elite = true; else delete body.elite; }
       const prev = state.hunts;
       state.hunts = state.hunts.map((y) => (y.id === id ? readHunt(id, body) : y));
       act.saveHunt(id, body, () => { state.hunts = prev; state.notice = t("Couldn’t save that change. Try again in a moment."); changed(); });

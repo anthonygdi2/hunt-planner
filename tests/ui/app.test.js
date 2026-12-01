@@ -414,6 +414,42 @@ test("Basic mode: a board picked from or rerolled is logged by itself", async ()
   p.w.close();
 });
 
+test("Winter Update 2026: the shop's upgrades and the 20-token cap", async () => {
+  const store = fixtureStore();
+  const p = load({ store, prefs: { "btl.profile": "ek" }, now: Date.parse("2026-10-24T18:00:00Z") });
+  await until(() => p.$("#step1-title"), "the plan");
+  await p.go("characters");
+  await until(() => p.$("#ebp-cap"), "the shop's switches");
+  assert.equal(p.$("#ebp-cap").getAttribute("aria-checked"), "false");
+  await p.click("#ebp-cap");
+  await until(() => store["profiles/ek"].bountyUpgrades, "the upgrade saved");
+  assert.deepEqual(store["profiles/ek"].bountyUpgrades, { weeklyTalisman: false, doubleTokenCap: true });
+  await p.type("#ebp-balance", "1,250");
+  await until(() => store["profiles/ek"].ebp === 1250, "the balance saved");
+  await p.type("#ebp-balance", "lots");
+  await wait(30);
+  assert.equal(store["profiles/ek"].ebp, 1250, "not a number: unchanged");
+  // With the cap doubled, the tokens stepper goes past 10.
+  await p.go("plan");
+  await p.click("#chip-bounty");
+  if (p.$("#active-name")) await p.click("#bounty-rerolled");
+  await until(() => p.$("#bounty-tokens-inc"), "the tokens stepper");
+  for (let i = 0; i < 25 && !p.$("#bounty-tokens-inc").disabled; i++) await p.click("#bounty-tokens-inc");
+  assert.equal(p.$("#bounty-tokens").textContent, "20");
+  const pl = () => store["profiles/ek/planner/state"].bounty;
+  await until(() => pl().tokens === 20, "20 tokens saved");
+  // Back to 10: the stored 20 reads as 10.
+  await p.go("characters");
+  await p.click("#ebp-cap");
+  await p.go("plan");
+  if (!p.$("#bounty-tokens")) await p.click("#chip-bounty");
+  await until(() => p.$("#bounty-tokens"), "the tokens stepper");
+  assert.equal(p.$("#bounty-tokens").textContent, "10");
+  assert.equal(p.$("#bounty-tokens-inc").disabled, true);
+  assert.deepEqual(p.errors, []);
+  p.w.close();
+});
+
 test("Spots and a spot page over the golden fixture: search, a variation, Taken, raids, delete a hunt, rename and delete a spot", async () => {
   const store = fixtureStore();
   const p = load({ store, prefs: { "btl.profile": "ek", "btl.adv": "1" }, now: Date.parse("2026-10-24T18:00:00Z") });
