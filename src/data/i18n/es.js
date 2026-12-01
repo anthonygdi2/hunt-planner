@@ -679,4 +679,10 @@ export default {
   // Winter Update 2026: level requirements (views.js)
   "{difficulty} needs level {level}": "{difficulty} requiere nivel {level}",
   "{difficulty} (needs level {level})": "{difficulty} (requiere nivel {level})",
+  // Winter Update 2026: Elite numbers (views.js, log.js)
+  "Elite: your hunts": "Elite: tus cacerías",
+  "Elite: estimated kills": "Elite: kills estimadas",
+  "Profit untested for Elite": "Ganancia sin probar en Elite",
+  "Elite task": "Tarea Elite",
+  "Its bounty creature’s kills count only toward its Elite numbers.": "Las kills de su criatura de bounty solo cuentan para sus números Elite.",
 };

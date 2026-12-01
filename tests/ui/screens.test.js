@@ -593,6 +593,32 @@ test("log: the loot bonuses on during a hunt, in the preview and the saved hunt'
   assert.match($("#saved-h1").textContent, /Rat boosted/);
 });
 
+test("log and plan: the Elite task switch on a hunt on the bounty, and the Elite badges (Winter Update 2026)", async () => {
+  const log = await import("../../src/ui/screens/log.js");
+  const { eliteBadges } = await import("../../src/app/views.js");
+  const s = spy(), on = new Proxy({}, { get: (t, k) => s.fn(k) });
+  const saved = { filters: { vocation: "all", vocations: [], level: "any", levels: [] }, count: "", empty: "", more: 0, rows: [] };
+  const view = { text: "x", problem: "", read: "", preview: { hours: 1 }, where: "known", spotId: "a", spots: [{ value: "a", label: "A" }], parents: [], name: "", parentId: "", note: "",
+    nameHint: "", exp: "5kk", profit: "300k", kph: [], raids: null, canSave: true, saved, duplicate: null, boosts: Object.assign(BOOSTS({ talisman: "0", damage: "", leech: "" }), { elite: true }) };
+  let $ = mount(log.render(view, { leaving: false }, on));
+  assert.equal($("#log-elite").getAttribute("aria-checked"), "true", "the active bounty is Elite");
+  assert.match($("#log-boosts").textContent, /Elite task.*count only toward its Elite numbers/);
+  $("#log-elite").click();
+  assert.deepEqual(s.calls.splice(0), [["elite", false]]);
+  // Off the bounty: no switch.
+  $ = mount(log.render(Object.assign({}, view, { boosts: Object.assign(BOOSTS(), { elite: null }) }), { leaving: false }, on));
+  assert.equal($("#log-elite"), null);
+  // The saved hunt's editor.
+  const editor = { vocation: "Elite Knight", vocations: [], level: "615", levelOk: true, spotId: "a", spots: [{ value: "a", label: "A" }], armed: false, canSave: true, boosts: BOOSTS(), elite: false };
+  $ = mount(log.render({ text: "", problem: "", read: "", preview: null, duplicate: null, saved: Object.assign({}, saved, { rows: [{ id: "h1", title: "t", sub: "s", label: "l", open: true, editor }] }) }, { leaving: false }, on));
+  $("#saved-h1-elite").click();
+  assert.deepEqual(s.calls.splice(0), [["editField", "elite", true]]);
+  // Plan steps on an Elite task are badged.
+  assert.deepEqual(eliteBadges({ elite: "estimate", profitUntested: true }).map((b) => [b.kind, b.text]), [["low", "Elite: estimated kills"], ["older", "Profit untested for Elite"]]);
+  assert.deepEqual(eliteBadges({ elite: "own" }).map((b) => b.text), ["Elite: your hunts"]);
+  assert.deepEqual(eliteBadges({}), []);
+});
+
 test("log view: the loot bonuses default from today's boosts and the Talisman, and change through boostsPatch", async () => {
   const { logView, boostsPatch } = await import("../../src/app/views.js");
   const { makeCatalog } = await import("../../src/core/catalog.js");

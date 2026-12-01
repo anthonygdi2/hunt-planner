@@ -104,9 +104,9 @@ export function mount(root, app, host) {
       const L = ui.log, M = app.model(), v = logView(L, M, app.catalog, s.advanced, s), a = app.actions;
       const leave = () => { ui.log = blankLog(); go(L.back || "plan"); };
       const closeEditor = () => { L.edit = null; L.editDraft = {}; L.armed = null; };
-      const save = () => { a.saveHunt({ preview: v.preview, spot: v.where === "known" ? { id: v.spotId } : { name: L.name, parentId: L.parentId || null, note: L.note }, raidsBy: L.raids, boosts: v.boosts && v.boosts.value }); leave(); };
+      const save = () => { a.saveHunt({ preview: v.preview, spot: v.where === "known" ? { id: v.spotId } : { name: L.name, parentId: L.parentId || null, note: L.note }, raidsBy: L.raids, boosts: v.boosts && v.boosts.value, elite: v.boosts ? v.boosts.elite : null }); leave(); };
       return logScreen.render(v, L, {
-        text: (t) => { L.text = t; L.dupe = false; L.boosts = null; draw(); }, where: (w) => { L.where = w; draw(); }, spot: (id) => { L.spotId = id; draw(); }, name: (n) => { L.name = n; draw(); },
+        text: (t) => { L.text = t; L.dupe = false; L.boosts = null; L.elite = null; draw(); }, elite: (x) => { L.elite = !!x; draw(); }, where: (w) => { L.where = w; draw(); }, spot: (id) => { L.spotId = id; draw(); }, name: (n) => { L.name = n; draw(); },
         parent: (id) => { L.parentId = id; draw(); }, note: (n) => { L.note = n; draw(); }, raid: (k, n) => { L.raids[k] = n; draw(); },
         boost: (patch) => { if (!v.boosts) return; L.boosts = boostsPatch(v.boosts.draft, patch); draw(); },
         // A hunt saved before asks first: Save anyway, or Open the existing one (in the saved hunts' editor).
@@ -119,7 +119,7 @@ export function mount(root, app, host) {
         edit: (id) => { const open = L.edit === id; closeEditor(); if (!open) L.edit = id; draw(); },
         editField: (k, x) => { L.editDraft = Object.assign({}, L.editDraft, { [k]: x }); draw(); },
         editBoost: (patch) => { const r = v.saved.rows.filter((x) => x.editor)[0]; if (!r) return; L.editDraft = Object.assign({}, L.editDraft, { boosts: boostsPatch(r.editor.boosts.draft, patch) }); draw(); },
-        editSave: (row) => { if (!row.editor || !row.editor.canSave) return; a.editHunt(row.id, Object.assign({ vocation: row.editor.vocation, level: row.editor.level, spotId: row.editor.spotId }, row.editor.boostsChanged ? { boosts: row.editor.boosts.value } : {})); closeEditor(); draw(); },
+        editSave: (row) => { if (!row.editor || !row.editor.canSave) return; a.editHunt(row.id, Object.assign({ vocation: row.editor.vocation, level: row.editor.level, spotId: row.editor.spotId }, row.editor.boostsChanged ? { boosts: row.editor.boosts.value } : {}, row.editor.eliteChanged ? { elite: row.editor.elite } : {})); closeEditor(); draw(); },
         editCancel: () => { closeEditor(); draw(); },
         arm: (id) => { L.armed = id; draw(); }, deleteHunt: (id) => { closeEditor(); a.deleteSession(id); },
       });

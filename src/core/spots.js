@@ -2,6 +2,7 @@
 // numbers for it.
 import { norm, slugify } from "./text.js";
 import { spotRates, xpField } from "./rates.js";
+import { normalHunts } from "./elite.js";
 import { refBeats, refNums } from "./reference.js";
 
 // The default lens: a level band around the character's level (a first guess, open question in PLANNER_PLAN.md).
@@ -73,7 +74,7 @@ export function spotIndex({ reference, sessions, catalog, spotMeta, userSpots, s
 // Returns {src, kph {slug}, xph, pph, lph (loot/h, null when unknown), tasks (own: the bounties its hunts were on),
 // profitStale?, hours, kills, entry}.
 export function spotNumbers(sp, ctx) {
-  const own = sp.sessions.length ? spotRates(sp.sessions, ctx.catalog, () => sp.id, xpField(ctx.xpMode), ctx.expTable, () => ctx.killTime, ctx.hpTable)[sp.id] : null;
+  const normal = normalHunts(sp.sessions), own = normal.length ? spotRates(normal, ctx.catalog, () => sp.id, xpField(ctx.xpMode), ctx.expTable, () => ctx.killTime, ctx.hpTable)[sp.id] : null;
   if (own) return { src: "own", kph: own.kph, xph: own.xph, pph: own.pph, lph: own.lph, tasks: own.tasks, hours: own.hours, kills: own.kills, entry: null };
   if (!ctx.refOn) return null;
   const opts = { xpMode: ctx.xpMode, xpBoost: ctx.xpBoost, catalog: ctx.catalog }, k = norm(sp.name);

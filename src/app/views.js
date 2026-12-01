@@ -253,6 +253,15 @@ export function sourceBadges(o, sessions, who) {
   return out;
 }
 
+// The badges for a spot's value on an Elite task (core/plan.js spotValue's elite and profitUntested): where its kill
+// rate comes from, and whether its profit is still untested for Elite. None when it isn't on an Elite task.
+export function eliteBadges(o) {
+  if (!o || !o.elite) return [];
+  const out = [o.elite === "own" ? { kind: "yours", text: t("Elite: your hunts") } : { kind: "low", text: t("Elite: estimated kills") }];
+  if (o.profitUntested) out.push({ kind: "older", text: t("Profit untested for Elite") });
+  return out;
+}
+
 // state: the app state; model: the active character's model; catalog; now (ms).
 export function planScreenView(state, model, catalog, now, compare) {
   const p = state.profiles[state.pid] || {}, pl = state.planner || {}, st = pl.state || {};
@@ -266,7 +275,7 @@ export function planScreenView(state, model, catalog, now, compare) {
   const bountyLine = (s) => (!s.offer || !s.option.held ? null : s.offer.held ? t("Counts for your bounty: {creature}", { creature: s.offer.name })
     : t("For offer {letter}: {creature}. Pick it once the spot is free.", { letter: "ABC"[s.offer.i], creature: s.offer.name }));
   const card = (s) => { const o = s.option; return { id: o.id, title: s.text, name: o.name, bounty: bountyLine(s), exp: fmtBig(o.m.xp), profit: o.m.profit != null ? fmtBig(o.m.profit) : "–",
-    badges: sourceBadges(o, huntsAt(o.id).length, huntsWho(huntsAt(o.id))), why: s.why, offer: s.offer && !s.offer.held ? { i: s.offer.i, letter: "ABC"[s.offer.i], name: s.offer.name } : null }; };
+    badges: sourceBadges(o, huntsAt(o.id).length, huntsWho(huntsAt(o.id))).concat(eliteBadges(o)), why: s.why, offer: s.offer && !s.offer.held ? { i: s.offer.i, letter: "ABC"[s.offer.i], name: s.offer.name } : null }; };
   const go = ch.steps.filter((s) => s.kind === "go").map(card), last = ch.steps[ch.steps.length - 1], b = model.bounty();
   const end = last.kind === "reroll" ? { kind: "reroll", title: last.label,
     line: (last.dropsBounty ? t("Drops your bounty.") + " " : "") + t.n(last.tokens, "{n} token left.", "{n} tokens left."), why: last.why }
@@ -467,6 +476,8 @@ export function logView(draft, model, catalog, advanced, state) {
     const onBounty = on(active), end = Date.parse(p.end || ""), today = !(end > 0) || serverDay(end) === serverDay(model.now), td = model.today();
     boosts = boostsView(draft.boosts || boostsDraft(today ? { boosted: on(td.boosted) ? td.boosted : null, prey: (td.prey || []).filter((q) => (q.kind === "loot" || q.kind === "damage") && on(q.slug)) } : null,
       onBounty ? readTalisman(me) : null), p.kills, onBounty);
+    // Logged on an Elite task (Winter Update 2026): shown when the hunt has the bounty creature; the active bounty's setting until changed.
+    boosts.elite = onBounty ? (draft.elite != null ? !!draft.elite : !!b.active.elite) : null;
   }
   const saved = {
     filters: {
@@ -488,7 +499,8 @@ export function logView(draft, model, catalog, advanced, state) {
         label: t("Edit the hunt of {date} at {spot}", { date: dayOf(x), spot: spotLabel(x) }), open,
         editor: open ? { vocation: ed.vocation || x.vocation || myVoc, vocations: VOCATIONS.map((v) => ({ value: v, label: v })), level, levelOk: lvlOk,
           spotId: ed.spotId || spotOf(x) || "", spots: (spotOf(x) ? [] : [{ value: "", label: x.spot || t("Unnamed spot") }]).concat(spots),
-          armed: draft.armed === x.id, boosts: bv, boostsChanged: !!ed.boosts, canSave: lvlOk && !!bv.value } : null };
+          armed: draft.armed === x.id, boosts: bv, boostsChanged: !!ed.boosts, canSave: lvlOk && !!bv.value,
+          elite: x.task ? (ed.elite != null ? !!ed.elite : !!x.elite) : null, eliteChanged: ed.elite != null } : null };
     }),
   };
   return {

@@ -4,7 +4,7 @@
 // hunt. Below, the saved hunts every character shares, with vocation and level filters and an inline editor for a
 // hunt's vocation, level, spot and loot bonuses.
 import { h, icon } from "../dom.js";
-import { segmented, selectField, confirmButton } from "../components.js";
+import { segmented, selectField, confirmButton, settingRow, switchCtl } from "../components.js";
 import { t } from "../../app/lang.js";
 
 // The loot and damage bonuses on during a hunt (b: logView's boosts, or a saved hunt's editor.boosts), ids under `pre`; onBoost(patch)
@@ -12,9 +12,12 @@ import { t } from "../../app/lang.js";
 const pctField = (id, label, value, ok, onCommit) => h("label", { class: "hp-field" }, label,
   h("input", { id, class: "hp-input", value: value || "", inputmode: "decimal", maxlength: 5, autocomplete: "off", "aria-invalid": ok === false ? "true" : null,
     onChange: (e) => onCommit(e.target.value) }));
-function boostsCard(pre, b, onBoost) {
+// elite: whether the hunt was on an Elite task (null: not on the bounty, no switch); onElite(on).
+function boostsCard(pre, b, onBoost, elite, onElite) {
   return h("div", { id: pre + "boosts", class: "hp-card hp-stack", role: "group", "aria-labelledby": pre + "boosts-h" },
     h("b", { id: pre + "boosts-h" }, t("On during this hunt")),
+    elite != null ? settingRow(t("Elite task"), t("Its bounty creature’s kills count only toward its Elite numbers."),
+      switchCtl({ id: pre + "elite", label: t("Elite task"), on: elite, onToggle: onElite })) : null,
     h("span", { class: "hp-caption" }, t("Loot and damage bonuses are taken out of this hunt’s numbers, so today’s bonuses aren’t counted twice.")),
     selectField({ id: pre + "boosted", label: t("Boosted creature"), value: b.boosted, options: b.boostedOptions, onPick: (x) => onBoost({ boosted: x }) }),
     b.prey.map((q) => h("div", { class: "hp-offer", role: "group", "aria-label": t("Prey {n}", { n: q.i + 1 }) },
@@ -58,7 +61,7 @@ function savedHunts(s, on) {
             "aria-invalid": r.editor.levelOk ? null : "true" })),
         r.editor.levelOk ? null : h("span", { class: "hp-caption", role: "alert" }, t("Type a level, or leave it empty.")),
         selectField({ id: "saved-" + r.id + "-spot", label: t("Spot"), value: r.editor.spotId, options: r.editor.spots, onPick: (x) => on.editField("spotId", x) }),
-        boostsCard("saved-" + r.id + "-", r.editor.boosts, on.editBoost),
+        boostsCard("saved-" + r.id + "-", r.editor.boosts, on.editBoost, r.editor.elite, (x) => on.editField("elite", x)),
         h("div", { class: "hp-grid2" },
           h("button", { id: "saved-" + r.id + "-cancel", type: "button", class: "hp-btn", onClick: on.editCancel }, t("Cancel")),
           h("button", { id: "saved-" + r.id + "-save", type: "button", class: "hp-btn solid", disabled: !r.editor.canSave, onClick: () => on.editSave(r) }, t("Save changes"))),
@@ -100,7 +103,7 @@ export function render(view, ui, on) {
       h("div", { class: "hp-card" }, h("b", null, t("Kills per hour")), h("ul", { class: "hp-list" }, view.kph.map((k) => h("li", null, h("span", null, k.name), h("span", null, k.perHour))))),
       view.raids ? h("div", { class: "hp-card" }, h("b", null, t("Echo Raids (advanced)")), view.raids.map((r, i) =>
         field("log-raid-" + i, t("{creature} raids", { creature: r.name }), r.value, (v) => on.raid(r.name, v), { inputmode: "numeric" }))) : null,
-      view.boosts ? boostsCard("log-", view.boosts, on.boost) : null,
+      view.boosts ? boostsCard("log-", view.boosts, on.boost, view.boosts.elite, on.elite) : null,
       dup && dup.asked ? h("div", { id: "log-dupe", class: "hp-pick", role: "alert" }, h("b", null, dup.text),
         h("div", { class: "hp-grid2" }, h("button", { id: "log-save-anyway", type: "button", class: "hp-btn", disabled: !view.canSave, onClick: on.saveAnyway }, t("Save anyway")),
           h("button", { id: "log-open-existing", type: "button", class: "hp-btn", onClick: on.openExisting }, t("Open the existing one")))) : null,

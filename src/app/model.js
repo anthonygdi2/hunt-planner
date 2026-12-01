@@ -14,6 +14,8 @@ import { weeklyBonus as coreWeeklyBonus, serverDay } from "../core/weekly.js";
 import { weeklyState, weeklyTaskRows, openWeeklyTasks } from "./weekly.js";
 import { spotIndex as coreSpotIndex, spotNumbers, lensCheck as coreLensCheck, huntCheck } from "../core/spots.js";
 import { noNumsWhy as coreNoNumsWhy } from "../core/explain.js";
+import { eliteNums, eliteHuntsAt, eliteRec } from "../core/elite.js";
+import { spotRates } from "../core/rates.js";
 import { heldTask as coreHeldTask, spotValue as coreSpotValue, scaleSpots, spotScores as coreSpotScores, planOffers as corePlanOffers,
   planOptions as corePlanOptions, planChain as corePlanChain, todayFactor as coreTodayFactor, preyAdvice as corePreyAdvice } from "../core/plan.js";
 import { GOAL_KEYS } from "../core/score.js";
@@ -45,7 +47,12 @@ export function makeModel(state, derived, now, opts) {
   const lockedFor = (c) => { const ml = minLevelFor(c), lvl = Number(p.level) || 0; return !!(ml && lvl && lvl < ml); };
   const ratingOf = (c) => { const r = entries[c.slug]; return (r && r.rating) || null; };
   const eff = (c) => effective(entries[c.slug], d.derived[c.slug]);
-  const metricsFor = (c, rec, diff, kills, mult, rewardExp) => metrics(c, rec, Object.assign(d.ctx(diff), { kills, mult, rewardExp }));
+  // elite: the metrics on an Elite task (rec turned into its Elite numbers: the creature's Elite hunts, else the estimate).
+  const metricsFor = (c, rec, diff, kills, mult, rewardExp, elite) => {
+    const cx = d.ctx(diff);
+    if (elite) rec = eliteRec(rec, c.slug, { own: d.eliteDerived[c.slug] ? effective(null, d.eliteDerived[c.slug]) : null, spotKph: cx.spotKph, expTable: state.expTable });
+    return metrics(c, rec, Object.assign(cx, { kills, mult, rewardExp, elite: !!elite }));
+  };
   const boardDiff = () => (state.difficulty === "all" ? "master" : state.difficulty);
   // The Elite Bounty Points shop's upgrades the character bought, and its Elite Bounty Points (null when not typed).
   const upgrades = () => Object.assign(readBountyUpgrades(p), { ebp: readEbp(p) });
@@ -150,10 +157,20 @@ export function makeModel(state, derived, now, opts) {
   // Which creature to put Prey on at a spot, and what the biggest Prey of each kind adds there.
   const preyAdvice = (sp) => corePreyAdvice(spotNums(sp), { expTable: state.expTable, hpTable: state.hpTable }, killTime(sp));
   const tal = readTalisman(p);
+  // A spot's numbers on an Elite task on slug (core/elite.js): its Elite hunts on that creature when the character logged
+  // any there, else the estimate. active: the task is already picked, so its Elite setting is fixed: untested profit
+  // then stays the spot's normal profit (flagged), as there's nothing to choose; for an offer it stays untested (null).
+  const eliteSpotNums = (sp, nums, slug, active) => {
+    const hunts = eliteHuntsAt(sp.sessions, slug);
+    const own = hunts.length ? spotRates(hunts, catalog, () => sp.id, p.xpMode === "xp" ? "xp" : "rawXp", state.expTable, () => killTime(sp), state.hpTable)[sp.id] : null;
+    const en = eliteNums(nums, slug, { own, expTable: state.expTable });
+    return en && en.profitUntested && active ? Object.assign({}, en, { pph: en.normalPph, lph: nums.lph }) : en;
+  };
   const spotValue = (sp, o) => {
     o = o || {};
-    const nums = spotNums(sp);
+    let nums = spotNums(sp);
     if (!nums) return null;
+    if (o.held && o.held.elite) nums = eliteSpotNums(sp, nums, o.held.slug, !!o.held.held) || nums;
     return coreSpotValue(sp, nums, { hours: o.hours, held: o.held, diff: o.diff || boardDiff(), today: o.today, travel: o.travel, weekly: o.weekly || openWeeklies(), killTime: killTime(sp) },
       { catalog, chalRates: chalRates(), entries, bestiaryBonus: tal.bestiary, talismanLoot: tal.loot, talismanDamage: tal.damage, raidP: d.raidP, expTable: state.expTable, hpTable: state.hpTable, t });
   };

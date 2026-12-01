@@ -1,6 +1,6 @@
 // Per creature metrics for a goal: what a bounty task on it is worth per hour in exp, profit, charm points and bounty
 // points.
-import { BESTIARY, BOOSTED_LOOT_MULT, KILL_TIME, RAID, TASK } from "../data/rules.js";
+import { BESTIARY, BOOSTED_LOOT_MULT, KILL_TIME, RAID, TASK, ELITE } from "../data/rules.js";
 import { defaultKills, rewardPerKill } from "./rewards.js";
 
 // The creature's bestiary: kills to finish, charm points for it, and charm points for its first Echo Warden. Unknown
@@ -73,7 +73,9 @@ const wardenShare = (entry) => (entry.bestiaryDone ? RAID.wardenShareDone : RAID
 // (the typed kill count, when there is one: bestiaryRate) and wardenDone.
 // ctx:
 //   diff        the task difficulty
-//   kills       the task's kills (default: the middle of the range); mult: Silver/Gold multiplier (default 1)
+//   kills       the task's kills (default: the middle of the range); mult: Silver/Gold/Platinum multiplier (default 1)
+//   elite       an Elite task (Winter Update 2026): rec is already its Elite numbers (elite.js eliteRec) and the reward
+//               is × ELITE.rewardMult; bounty points don't change
 //   rewardExp   the task reward shown in game, used instead of the per-kill rate (Challenging on Master)
 //   chalRates   learned Challenging rates (rewards.js)
 //   bestiaryBonus  the Bounty Talisman's double-bestiary chance in percent (bounty creature only)
@@ -109,7 +111,7 @@ export function metrics(c, rec, ctx) {
   let rewardXph = null;
   if (hours) {
     if (ctx.rewardExp != null) rewardXph = ctx.rewardExp / hours;
-    else rewardXph = rewardPerKill(diff, c, ctx.chalRates).perKill * kills * mult / hours;
+    else rewardXph = rewardPerKill(diff, c, ctx.chalRates).perKill * kills * mult * (ctx.elite ? ELITE.rewardMult : 1) / hours;
   }
   m.rewardXph = rewardXph;
   m.weeklyXph = ctx.weeklyXph && hours ? ctx.weeklyXph(rec.spot, hours, c.slug, kills) : 0;

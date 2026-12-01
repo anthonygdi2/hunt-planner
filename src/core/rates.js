@@ -98,8 +98,10 @@ export function spotRates(sessions, catalog, keyOf, mode, expTable, killTime, hp
 // the session's bounty task at a spot (with clean time), only those sessions count there; taskBonus says their profit
 // includes the Talisman's loot (some were logged before boosts were recorded). Profit is without the loot bonuses each
 // hunt recorded (huntLootBonus over expTable), and every rate without its damage bonuses (huntKillMult; killTime as in
-// and hpTable as in spotRates). Creatures with no clean time anywhere are left out.
-export function deriveRates(sessions, { catalog, xpMode, expTable, killTime, hpTable }) {
+// and hpTable as in spotRates). Creatures with no clean time anywhere are left out. elite (Winter Update 2026): false
+// leaves out an Elite hunt's task creature (its other creatures still count), true keeps only that creature of each
+// Elite hunt (its Elite numbers); not given, every hunt counts as before.
+export function deriveRates(sessions, { catalog, xpMode, expTable, killTime, hpTable, elite }) {
   const mode = xpField(xpMode), acc = {};
   const blank = () => ({ kills: 0, cKills: 0, total: 0, n: 0, xp: 0, bal: 0, cTotal: 0, cHours: 0, nClean: 0, last: null, talisman: false });
   sessions.forEach((x) => {
@@ -112,6 +114,8 @@ export function deriveRates(sessions, { catalog, xpMode, expTable, killTime, hpT
     const hBase = h * huntKillMult(x, catalog, expTable, killTime ? killTime(x) : null, hpTable);
     x.kills.forEach((k) => {
       if (!k.slug || !catalog.bySlug[k.slug]) return;
+      const onElite = !!x.elite && x.task === k.slug;
+      if ((elite === false && onElite) || (elite === true && !onElite)) return;
       const c = acc[k.slug] || (acc[k.slug] = {});
       const sp = c[spot] || (c[spot] = { all: blank(), task: blank() });
       [sp.all].concat(x.task === k.slug ? [sp.task] : []).forEach((b) => {

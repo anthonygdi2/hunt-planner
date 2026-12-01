@@ -41,13 +41,15 @@ export function todayFactor(kph, today, ctx) {
   return out;
 }
 
-// The held offer {slug, kills, done, kind, exp}: its whole reward and bounty points, and the kills still needed.
-// ctx: {catalog, chalRates}. Null for no offer or an unknown creature.
+// The held offer {slug, kills, done, kind, exp, elite}: its whole reward, bounty points and Elite Bounty Points (ebp,
+// 0 unless Elite), and the kills still needed. ctx: {catalog, chalRates}. Null for no offer or an unknown creature.
 export function heldTask(held, diff, ctx) {
   const c = held && ctx.catalog.bySlug[held.slug];
   if (!c) return null;
-  const r = taskReward({ diff, creature: c, kills: held.kills, kind: held.kind, exp: held.exp, chalRates: ctx.chalRates });
-  return { slug: c.slug, it: c, kills: r.kills, left: Math.max(0, r.kills - (Number(held.done) || 0)), reward: r.reward, points: r.points };
+  const r = taskReward({ diff, creature: c, kills: held.kills, kind: held.kind, exp: held.exp, chalRates: ctx.chalRates, elite: !!held.elite });
+  const out = { slug: c.slug, it: c, kills: r.kills, left: Math.max(0, r.kills - (Number(held.done) || 0)), reward: r.reward, points: r.points };
+  if (held.elite) Object.assign(out, { elite: true, ebp: r.ebp });
+  return out;
 }
 
 // What a session of opts.hours at this spot is worth per hour, holding opts.held: the spot's own exp/h, profit/h and
@@ -96,6 +98,9 @@ export function spotValue(sp, nums, opts, ctx) {
   const v = { id: sp.id, name: sp.name, src: nums.src, entry: nums.entry, profitStale: !!nums.profitStale, hours: rate ? null : H, huntHours: rate ? null : Hh,
     travelMin: travel, kph: nums.kph, xph: nums.xph, pph: nums.pph, held: null, weekly: [], today: tf.notes,
     parts: { hunt: nums.xph * Hh / H, today: nums.xph * (tf.mult - 1) * Hh / H, held: 0, weekly: 0 } };
+  // On an Elite task the caller passes the Elite numbers (elite.js eliteNums): where they come from, and whether the
+  // profit is still untested for Elite.
+  if (nums.elite) { v.elite = nums.elite; if (nums.profitUntested) v.profitUntested = true; }
   // Loot bonuses raise the loot, not the supplies, so they need the spot's loot/h; without it they aren't counted or named.
   const lootOn = nums.pph != null && nums.lph > 0 && tf.loot > 1;
   v.lootBonus = lootOn ? nums.lph * (tf.loot - 1) * Hh / H : 0;
@@ -108,6 +113,7 @@ export function spotValue(sp, nums, opts, ctx) {
     v.parts.held = held.reward * hf / H;
     bounty = held.points * hf / H;
     v.held = { slug: held.slug, kph: hk, kills: rate ? null : Math.min(held.left, hk * Hh), left: held.left, finishes: !rate && hf >= 1, hoursLeft: held.left / hk };
+    if (held.elite) Object.assign(v.held, { elite: true, ebp: held.ebp * hf / H });
     const tl = Number(ctx.talismanLoot) || 0, logged = nums.src === "own" && (nums.tasks || []).indexOf(held.slug) !== -1;
     if (tl > 0 && nums.pph != null && nums.lph > 0 && !logged) {
       // The share of the hunting time the bounty is still on: all of it, unless the session finishes it.

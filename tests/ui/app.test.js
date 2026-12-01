@@ -475,6 +475,34 @@ test("Winter Update 2026: an Elite Platinum offer picked becomes an Elite active
   p.w.close();
 });
 
+test("Winter Update 2026: a hunt logged on an Elite bounty is saved as Elite, and its editor can change that", async () => {
+  const store = fixtureStore();
+  const p = load({ store, prefs: { "btl.profile": "ek" }, now: Date.parse("2026-10-24T18:00:00Z") });
+  await until(() => p.$("#step1-title"), "the plan");
+  await p.click("#chip-bounty");
+  if (p.$("#active-name")) await p.click("#bounty-rerolled");
+  await until(() => p.$("#offer-0-name"), "the offers");
+  await p.type("#offer-0-name", "Cobra Assassin");
+  await p.click("#offer-0-elite");
+  await p.click("#offer-0-pick");
+  await until(() => store["profiles/ek/planner/state"].bounty.mode === "active", "the active bounty");
+  p.w.location.hash = "#/log"; p.w.dispatchEvent(new p.w.HashChangeEvent("hashchange")); await wait(30);
+  await until(() => p.$("#log-text"), "the Log screen");
+  const text = ["Session data: From 2026-10-24, 16:00:00 to 2026-10-24, 17:00:00", "Session: 01:00h", "Raw XP Gain: 3,000,000", "XP Gain: 3,000,000", "Raw XP/h: 3,000,000", "XP/h: 3,000,000",
+    "Loot: 500,000", "Supplies: 300,000", "Balance: 200,000", "Damage: 1,000,000", "Damage/h: 1,000,000", "Healing: 100,000", "Healing/h: 100,000", "Killed Monsters:", "300x Cobra Assassin", "Looted Items:", "None"].join("\n");
+  await p.type("#log-text", text, "input");
+  await until(() => p.$("#log-elite"), "the Elite task switch");
+  assert.equal(p.$("#log-elite").getAttribute("aria-checked"), "true", "the active bounty's setting");
+  await p.click('[aria-label="Where did you hunt"] button:nth-child(2)');
+  await p.type("#log-name", "Elite Test Spot");
+  await p.click("#log-save");
+  const hunts = () => Object.entries(store).filter(([k, v]) => /^hunts\//.test(k) && v.task === "cobra-assassin" && v.rawXp === 3000000);
+  await until(() => hunts().length === 1, "the hunt saved");
+  assert.equal(hunts()[0][1].elite, true);
+  assert.deepEqual(p.errors, []);
+  p.w.close();
+});
+
 test("level requirements: a level 120 character starts on Adept, and Master stays out of reach", async () => {
   const p = load();
   await until(() => p.$("#fr-go"), "first run");
