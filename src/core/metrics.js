@@ -143,5 +143,7 @@ export function metrics(c, rec, ctx) {
     m.charm = m.bestiaryCharm + m.wardenCharm + others;
   } else m.charm = rec.bestiaryDone && !wardenOpen ? 0 : null;
   m.bounty = hours ? t.points * mult / hours : null;
+  // Elite Bounty Points per hour, only on an Elite task (ELITE.points × the rarity; a metric without it scores it as 0).
+  if (ctx.elite) m.elite = hours ? (ELITE.points[diff] || 0) * mult / hours : null;
   return m;
 }

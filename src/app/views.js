@@ -55,16 +55,18 @@ export function firstRunView({ vocation, level, lang }) {
 }
 
 // The goal mixer (Plan's Goal chip and its editor). goal: the character's weights 0-5 (store readGoal).
-const GOAL_ROWS = [["xp", _("Exp")], ["profit", _("Profit")], ["charm", _("Charm points")], ["bounty", _("Bounty points")]];
+const GOAL_ROWS = [["xp", _("Exp")], ["profit", _("Profit")], ["charm", _("Charm points")], ["bounty", _("Bounty points")], ["elite", _("Elite points")]];
 const PRESET_LABELS = { exp: _("Exp"), profit: _("Profit"), mostly: _("Mostly exp, some profit"), balanced: _("Balanced"), charm: _("Charm points"), bounty: _("Bounty points") };
-export function goalMixView(goal) {
-  const preset = presetOf(goal), total = GOAL_KEYS.reduce((a, k) => a + goal[k], 0);
+// showElite: the Elite points row is shown (model.eliteRelevant(); always while its weight is above 0).
+export function goalMixView(goal, showElite) {
+  const preset = presetOf(goal), total = GOAL_KEYS.reduce((a, k) => a + (goal[k] || 0), 0);
+  const rowsShown = GOAL_ROWS.filter(([k]) => k !== "elite" || showElite || goal.elite > 0);
   const split = GOAL_ROWS.filter(([k]) => goal[k] > 0).map(([key, name]) => ({ key, name: t(name), pct: Math.round(goal[key] / total * 100) }));
   return {
     chip: { label: t("Goal"), value: preset === "custom" ? t("Custom mix") : t(PRESET_LABELS[preset]), set: true },
     presets: PRESET_IDS.map((id) => ({ id, label: t(PRESET_LABELS[id]), pressed: id === preset })),
-    rows: GOAL_ROWS.map(([key, name]) => ({ key, name: t(name), value: goal[key],
-      options: [0, 1, 2, 3, 4, 5].map((n) => ({ n, pressed: goal[key] === n, label: n === 0 ? t("{goal} weight 0, off", { goal: t(name) }) : t("{goal} weight {n}", { goal: t(name), n }) })) })),
+    rows: rowsShown.map(([key, name]) => ({ key, name: t(name), value: goal[key] || 0,
+      options: [0, 1, 2, 3, 4, 5].map((n) => ({ n, pressed: (goal[key] || 0) === n, label: n === 0 ? t("{goal} weight 0, off", { goal: t(name) }) : t("{goal} weight {n}", { goal: t(name), n }) })) })),
     split, shareText: total === 0 ? t("Nothing weighted yet, so the plan uses Exp.") : split.map((p) => p.name + " " + p.pct + "%").join(" · "),
   };
 }
@@ -165,6 +167,7 @@ export function bountyView(b, catalog, slots, cmp, odds) {
     active: active ? { name: name(b.active.slug), kills: b.active.kills, killsLeft: b.active.killsLeft, kind: b.active.kind, exp: b.active.exp, elite: !!b.active.elite,
       showExp: isChallengingMaster(b.difficulty, c(b.active.slug)) } : null,
     note: t("Pick in game only once the spot is free: the other offers disappear."),
+    compareElite: !!b.compareElite,
     eliteNote: t("Elite: its creature deals 75% more damage to you and takes 25% less from you. It pays double task exp plus Elite Bounty Points."),
     suggestions: catalog.poolOf(b.difficulty).map((x) => x.name),
     odds: odds || null,
@@ -176,7 +179,7 @@ export function bountyView(b, catalog, slots, cmp, odds) {
 export function planView(state, model, catalog, compare) {
   const p = state.profiles[state.pid] || {};
   const odds = model && state.advanced ? oddsView(model.offerOdds(), model.offerLog(), model.boardLogged(), model.bounty()) : null;
-  return { goal: goalMixView(readGoal(p)), bounty: model && catalog ? bountyView(model.bounty(), catalog, model.slots(), compare ? model.difficultyCompare() : null, odds) : null };
+  return { goal: goalMixView(readGoal(p), !!(model && model.eliteRelevant())), bounty: model && catalog ? bountyView(model.bounty(), catalog, model.slots(), compare ? model.difficultyCompare() : null, odds) : null };
 }
 
 const MINUTES_LABEL = { 30: _("30 minutes"), 45: _("45 minutes"), 60: _("1 hour"), 120: _("2 hours") };
@@ -273,6 +276,8 @@ export function planScreenView(state, model, catalog, now, compare) {
   const ch = model.planChain(model.plannerCtx({ marks: pl.marks }));
   // Only when the spot has the bounty's (or the offer's) creature.
   const bountyLine = (s) => (!s.offer || !s.option.held ? null : s.offer.held ? t("Counts for your bounty: {creature}", { creature: s.offer.name })
+    : s.offer.elite ? t("For offer {letter}: {creature}, Elite. Pick it with Elite on once the spot is free.", { letter: "ABC"[s.offer.i], creature: s.offer.name })
+    : s.offer.flipped ? t("For offer {letter}: {creature}. Pick it with Elite off once the spot is free.", { letter: "ABC"[s.offer.i], creature: s.offer.name })
     : t("For offer {letter}: {creature}. Pick it once the spot is free.", { letter: "ABC"[s.offer.i], creature: s.offer.name }));
   const card = (s) => { const o = s.option; return { id: o.id, title: s.text, name: o.name, bounty: bountyLine(s), exp: fmtBig(o.m.xp), profit: o.m.profit != null ? fmtBig(o.m.profit) : "–",
     badges: sourceBadges(o, huntsAt(o.id).length, huntsWho(huntsAt(o.id))).concat(eliteBadges(o)), why: s.why, offer: s.offer && !s.offer.held ? { i: s.offer.i, letter: "ABC"[s.offer.i], name: s.offer.name } : null }; };

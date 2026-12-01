@@ -121,8 +121,8 @@ test("browser storage: first run, characters and settings, no page errors", asyn
   await p.click("#chip-goal");
   await p.click("#goal-preset-balanced");
   await until(() => (p.local()[path] || {}).goal && p.local()[path].goal.profit === 3, "the goal write");
-  assert.deepEqual(p.local()[path].goal, { xp: 3, profit: 3, charm: 0, bounty: 0 });
-  assert.deepEqual(p.local()[path].weights, { xp: 6, profit: 6, charm: 0, bounty: 0 }, "old weights in step");
+  assert.deepEqual(p.local()[path].goal, { xp: 3, profit: 3, charm: 0, bounty: 0, elite: 0 });
+  assert.deepEqual(p.local()[path].weights, { xp: 6, profit: 6, charm: 0, bounty: 0, elite: 0 }, "old weights in step");
   await p.click('[aria-label="Charm points weight"] button:nth-child(2)');
   assert.equal(p.$("#chip-goal").textContent, "Goal Custom mix");
   assert.equal(p.$("#goal-share").textContent, "Exp 43% · Profit 43% · Charm points 14%");

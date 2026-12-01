@@ -3,7 +3,7 @@
 // state, the derived values and `now`, so the same model backs the screens, the view models and the golden capture.
 import { VOCATIONS, SLOTS, DIFFICULTIES, tokenCap as capOf } from "../data/rules.js";
 import { compute, ownHunts } from "./compute.js";
-import { readSources, readSettings, readGoal, readBounty, readOfferOdds, readOfferLog, readTalisman, readBountyUpgrades, readEbp } from "../store/schema.js";
+import { readSources, readSettings, readGoal, readBounty, readOfferOdds, readOfferLog, readTalisman, readBountyUpgrades, readEbp, readCompareElite } from "../store/schema.js";
 import { norm } from "../core/text.js";
 import { effective } from "../core/numbers.js";
 import { metrics } from "../core/metrics.js";
@@ -62,7 +62,8 @@ export function makeModel(state, derived, now, opts) {
   // set are assumed (ASSUMED_TOKENS, with assumed: true), so the plan still weighs a reroll until the player sets theirs.
   const bounty = () => {
     const b = readBounty(plState, p, { known: (s) => !!catalog.bySlug[s], slugOf: (name) => { const c = catalog.byName[norm(name || "")]; return c ? c.slug : null; } });
-    return Object.assign(b, b.tokens == null ? { tokens: ASSUMED_TOKENS, assumed: true, cap: tokenCap(), level: Number(p.level) || null } : { tokens: Math.min(b.tokens, tokenCap()), assumed: false, cap: tokenCap(), level: Number(p.level) || null });
+    return Object.assign(b, b.tokens == null ? { tokens: ASSUMED_TOKENS, assumed: true, cap: tokenCap(), level: Number(p.level) || null, compareElite: readCompareElite(p) }
+      : { tokens: Math.min(b.tokens, tokenCap()), assumed: false, cap: tokenCap(), level: Number(p.level) || null, compareElite: readCompareElite(p) });
   };
   // Reroll settings: tokens from the bounty; hours per day and the unknown-creature assumption from the profile.
   const rerollSettings = () => { const b = bounty(); return readReroll(Object.assign({}, p.reroll, { left: b.tokens }), tokenCap()); };
@@ -177,7 +178,14 @@ export function makeModel(state, derived, now, opts) {
   const scaleArgs = (diff) => { const w = weights(); return { weights: w, model: GOAL_KEYS.some((k) => w[k] > 0) ? poolModel(diff) : null }; };
   const plScale = (values, diff) => scaleSpots(values, scaleArgs(diff));
   const spotScores = (values, diff) => coreSpotScores(values, scaleArgs(diff || boardDiff()));
-  const planOffers = (board, h, diff) => corePlanOffers(board, h, diff, catalog);
+  const planOffers = (board, h, diff) => corePlanOffers(board, h, diff, catalog, { compareElite: readCompareElite(p) });
+  // Whether Elite points matter to this character yet (the goal mixer shows their weight): weighed already, an Elite
+  // offer or task now, a hunt it logged on an Elite task, or a shop upgrade not bought yet (decision of 2026-12-01).
+  const eliteRelevant = () => {
+    const b = bounty(), u = readBountyUpgrades(p);
+    return readGoal(p).elite > 0 || (b.active && b.active.elite) || b.offers.some((o) => o.elite) || !u.weeklyTalisman || !u.doubleTokenCap
+      || ownHunts(state.sessions || [], state.pid).some((x) => x.elite);
+  };
   const lensCheck = (sp, lens) => coreLensCheck(sp, lens, { level: p.level, vocation, otherOn });
   const noNumsWhy = (sp) => coreNoNumsWhy(sp, { level: p.level, vocation, refOn, otherOn, t });
   const planOptions = (o) => {
@@ -203,7 +211,7 @@ export function makeModel(state, derived, now, opts) {
   const plannerCtx = (extra) => Object.assign({ hours: plState.fixedHours, tokensUnknown: !rerollSettings().hasLeft, diff: bounty().difficulty, held: held(), today: today(),
     travel: plState.travel, blocked: plState.noAccess, occupancy: pl.occupancy, world: settings.world }, extra || {});
 
-  return { derived: d, now, sources, settings, bounty, weights, chalRates, slots, minLevelFor, lockedFor, ratingOf, eff, metricsFor, boardDiff, upgrades, tokenCap, rerollSettings, offerOdds, offerLog, boardLogged, poolModel, rerollPlan, difficultyCompare,
+  return { derived: d, now, sources, settings, bounty, weights, chalRates, slots, minLevelFor, lockedFor, ratingOf, eff, metricsFor, boardDiff, upgrades, tokenCap, eliteRelevant, rerollSettings, offerOdds, offerLog, boardLogged, poolModel, rerollPlan, difficultyCompare,
     boardOffers, weekly, weeklyRows, openWeeklies, weeklyBonus, held, today, todayFactor, spotIndex, spotNums, heldTask, spotValue, plScale, spotScores,
     planOffers, lensCheck, noNumsWhy, planOptions, planChain, plannerCtx, preyAdvice };
 }

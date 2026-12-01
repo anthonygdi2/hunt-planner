@@ -3,22 +3,25 @@ import assert from "node:assert/strict";
 import { GOAL_KEYS, PRESETS, PRESET_IDS, readWeights, scoringWeights, presetOf, shares, weightedValue, scoreList, tierScores } from "../../src/core/score.js";
 
 test("reading weights: whole numbers 0-5", () => {
-  assert.deepEqual(readWeights({ xp: "4", profit: 2.4, charm: -1, bounty: "x" }), { xp: 4, profit: 2, charm: 0, bounty: 0 });
-  assert.deepEqual(readWeights({ xp: 50 }), { xp: 5, profit: 0, charm: 0, bounty: 0 });
-  assert.deepEqual(readWeights(undefined), { xp: 0, profit: 0, charm: 0, bounty: 0 });
+  assert.deepEqual(readWeights({ xp: "4", profit: 2.4, charm: -1, bounty: "x" }), { xp: 4, profit: 2, charm: 0, bounty: 0, elite: 0 });
+  assert.deepEqual(readWeights({ xp: 50 }), { xp: 5, profit: 0, charm: 0, bounty: 0, elite: 0 });
+  assert.deepEqual(readWeights(undefined), { xp: 0, profit: 0, charm: 0, bounty: 0, elite: 0 });
   assert.deepEqual(scoringWeights(readWeights({})), PRESETS.exp, "nothing weighted: the plan uses Exp");
-  assert.deepEqual(scoringWeights(readWeights({ charm: 1 })), { xp: 0, profit: 0, charm: 1, bounty: 0 });
+  assert.deepEqual(scoringWeights(readWeights({ charm: 1 })), { xp: 0, profit: 0, charm: 1, bounty: 0, elite: 0 });
+  assert.deepEqual(readWeights({ elite: 3 }).elite, 3, "Elite points (Winter Update 2026)");
 });
 
 test("presets and shares (design: Exp, Profit, Mostly exp some profit, Balanced, Charm points, Bounty points)", () => {
-  assert.deepEqual(GOAL_KEYS, ["xp", "profit", "charm", "bounty"]);
+  assert.deepEqual(GOAL_KEYS, ["xp", "profit", "charm", "bounty", "elite"]);
   assert.deepEqual(PRESET_IDS, ["exp", "profit", "mostly", "balanced", "charm", "bounty"]);
-  assert.deepEqual(PRESETS.mostly, { xp: 4, profit: 2, charm: 0, bounty: 0 });
+  assert.deepEqual(PRESETS.mostly, { xp: 4, profit: 2, charm: 0, bounty: 0, elite: 0 });
+  assert.equal(presetOf({ xp: 5, profit: 0, charm: 0, bounty: 0 }), "exp", "a goal saved before Elite points");
+  assert.equal(presetOf(readWeights({ xp: 5, elite: 1 })), "custom");
   assert.equal(presetOf(readWeights(PRESETS.charm)), "charm");
   assert.equal(presetOf(readWeights({ xp: 3, profit: 3 })), "balanced");
   assert.equal(presetOf(readWeights({ xp: 3, profit: 2, bounty: 1 })), "custom");
-  assert.deepEqual(shares({ xp: 6, profit: 3, charm: 0, bounty: 1 }), { xp: 0.6, profit: 0.3, charm: 0, bounty: 0.1 });
-  assert.deepEqual(shares({ xp: 0, profit: 0, charm: 0, bounty: 0 }), { xp: 0, profit: 0, charm: 0, bounty: 0 });
+  assert.deepEqual(shares({ xp: 6, profit: 3, charm: 0, bounty: 1 }), { xp: 0.6, profit: 0.3, charm: 0, bounty: 0.1, elite: 0 });
+  assert.deepEqual(shares({ xp: 0, profit: 0, charm: 0, bounty: 0 }), { xp: 0, profit: 0, charm: 0, bounty: 0, elite: 0 });
 });
 
 test("scores are weighted averages of each metric over the list's best", () => {

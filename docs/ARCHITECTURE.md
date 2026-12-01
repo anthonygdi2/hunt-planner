@@ -242,9 +242,21 @@ The facts and open questions are in `docs/WINTER_2026_UPDATE.md`. Each slice wri
 - Model / compute: `compute()` returns `eliteDerived` (slug → pickSpot over Elite rates); `model.metricsFor(c, e, diff, kills, mult, rewardExp, elite)`; `model.spotValue(sp, {held})` with an Elite held swaps in `eliteNums`.
 - View models: a plan step on an Elite task gets a badge, “Elite: estimated kills” or “Elite: your hunts”, and “Profit untested for Elite” when it is; `logView().boosts.elite {shown, on}`.
 
+**S6 Elite in the plan and Why?**
+
+- Goal: `GOAL_KEYS` gains `elite` (Elite Bounty Points per hour; dust is the same number, so it isn't counted twice). Presets carry `elite: 0`; `readGoal` / `goalPatch` read and write it (an older build ignores it). A metric without `elite` scores it as 0 (`goalValue(m, k)` in `core/score.js`, used by `weightedValue`, `scoreList`, `poolModel` and `scaleSpots`), so `metrics()` and `spotValue` add `elite` only on an Elite task and every other shape stays as it was.
+- Core: `metrics()` on an Elite task sets `m.elite` = `eliteBountyPoints(diff, kind)` ÷ task hours; `spotValue` sets `m.elite` from the held Elite task's points for the share of it the session does. `partsWhy` names Elite Bounty Points/h; `eliteWhy(o, ctx)` says what Elite costs and pays (slower kills of the creature, estimated or from your Elite hunts; double task exp, Elite Bounty Points and dust; profit untested).
+- Choosing normal or Elite: `planOffers(board, held, diff, catalog, {compareElite})`: with it, each board offer is valued twice, as typed and with Elite flipped (keys `o1` and `o1e`), and the spot's option is the better one (`planOptions` already takes each spot's best offer). Without it (the default) offers are valued as their Elite switch says (S5). The active bounty is never flipped.
+- State: `profiles/{pid}.compareElite` (boolean, false unless stored true). Action: `setCompareElite(on)`. Model: `planOptions` passes it; `goalMixView(goal, showElite)` shows the Elite points row when the weight is above 0, the character has an Elite offer or task or an Elite hunt, or a shop upgrade isn't bought yet (decision of 2026-12-01).
+- View models: `bountyView().compareElite`; a step whose offer's Elite setting differs from the board says so (“Pick B with Elite on”, `bounty` line), and its Why? ends with `eliteWhy`.
+
 ## Decisions
 
 Dated so later sessions know what's settled.
+
+- **2026-12-01 Elite points in the goal** (maintainer). Elite Bounty Points and dust count through a fifth goal weight, “Elite points”, 0 by default, so nothing changes until a player turns it up. The goal mixer shows it only once the character has picked an Elite offer or has a shop upgrade not yet bought.
+- **2026-12-01 Platinum odds** (maintainer). Platinum starts at 0% per offer and comes only from the character's logged boards, blended as Silver and Gold are; there's no guessed prior (none is published, and any chance above 0 would move every character's reroll values).
+- **2026-12-01 Elite profit** (S5). An Elite offer's profit at a spot is untested (null, so it isn't rated there with a profit weight) until an Elite hunt is logged there; the active Elite bounty uses the spot's normal profit, flagged untested, since its Elite setting can't change. Whole Elite hunts stay out of a spot's normal rates (their exp and supplies differ too), and their task creature's per-creature numbers.
 
 - **2026-10-26 Pick mechanic.** Picking an offer in game removes the other two (maintainer). So the plan never says "hold": while choosing, it names the offer to pick once the spot is free; once picked, only the active bounty counts, and rerolling drops it. This supersedes "holding an offer costs nothing" in `PLANNER_PLAN.md`.
 - **2026-10-26 Kills left.** The active bounty and weekly tasks have a "kills left" field the player can type over; it defaults to all kills left. The reward uses the total kills on the offer; each remaining kill is worth reward ÷ kills left. The app doesn't count kills from logged hunts.

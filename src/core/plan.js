@@ -3,7 +3,7 @@ import { norm } from "./text.js";
 import { creatureInPool } from "./catalog.js";
 import { taskReward, kindMult, eliteBountyPoints } from "./rewards.js";
 import { bestiaryOf, bestiaryRate, expShares, hpShares, lootMult, killMult } from "./metrics.js";
-import { GOAL_KEYS, weightedValue } from "./score.js";
+import { GOAL_KEYS, weightedValue, goalValue } from "./score.js";
 import { RHO, taskShape, rateThreshold } from "./reroll.js";
 import { markAge, markActive, occOdds, orderByOdds } from "./occupancy.js";
 import { offerLetter, goWhy, rerollWhy, seeSpotsWhy } from "./explain.js";
@@ -143,6 +143,8 @@ export function spotValue(sp, nums, opts, ctx) {
   });
   v.m = { xp: v.parts.hunt + v.parts.today + v.parts.held + v.parts.weekly, profit: nums.pph != null ? nums.pph * Hh / H + v.lootBonus + v.talismanLoot : null,
     charm: charm * Hh / H, bounty };
+  // Elite Bounty Points per hour, only on an Elite task (a metric without it scores it as 0).
+  if (v.held && v.held.elite) v.m.elite = v.held.ebp;
   return v;
 }
 
@@ -173,7 +175,7 @@ export function scaleSpots(values, { weights: w, model }) {
   let best = 0;
   keys.forEach((k) => {
     max[k] = pooled ? model.max[k] : 0;
-    if (!pooled) values.forEach((x) => { if (x.m[k] != null) max[k] = Math.max(max[k], Math.abs(x.m[k])); });
+    if (!pooled) values.forEach((x) => { const a = goalValue(x.m, k); if (a != null) max[k] = Math.max(max[k], Math.abs(a)); });
   });
   values.forEach((x) => { x.v = keys.length ? weightedValue(x.m, w, keys, max) : null; if (x.v != null && x.v > best) best = x.v; });
   const ref = pooled ? model.best : best;
@@ -193,16 +195,19 @@ export function spotScores(values, scale) {
 // The board's offers in the task pool, plus the held offer if it isn't one of them. The held one carries its progress
 // (kills done). Each: {key, i (board position, -1 for the held one off the board), slug, name, kills, kind, exp, done,
 // held}.
-export function planOffers(board, held, diff, catalog) {
-  const out = [];
+// opts.compareElite (Winter Update 2026): each board offer also as the other Elite setting (key "o<i>e", flipped: true),
+// so a spot's option is the better of the two; the active bounty's Elite setting is fixed and never flipped.
+export function planOffers(board, held, diff, catalog, opts) {
+  const out = [], both = !!(opts && opts.compareElite);
   (board || []).forEach((o, i) => {
     const c = o && (o.slug ? catalog.bySlug[o.slug] : catalog.byName[norm(o.name || "")]);
     if (!c || !creatureInPool(c, diff)) return;
     out.push({ key: "o" + i, i, slug: c.slug, name: c.name, kills: o.kills, kind: o.kind, exp: o.exp, elite: !!o.elite, done: 0, held: false });
+    if (both) out.push({ key: "o" + i + "e", i, slug: c.slug, name: c.name, kills: o.kills, kind: o.kind, exp: o.exp, elite: !o.elite, flipped: true, done: 0, held: false });
   });
   const h = held && catalog.bySlug[held.slug];
   if (h) {
-    const on = out.filter((o) => o.slug === h.slug && (!o.kills || !held.kills || Number(o.kills) === Number(held.kills)))[0];
+    const on = out.filter((o) => !o.flipped && o.slug === h.slug && (!o.kills || !held.kills || Number(o.kills) === Number(held.kills)))[0];
     if (on) { on.held = true; on.done = Number(held.done) || 0; on.elite = !!held.elite; if (!on.kills) on.kills = held.kills; }
     else out.push({ key: "held", i: -1, slug: h.slug, name: h.name, kills: held.kills, kind: held.kind, exp: held.exp, elite: !!held.elite, done: Number(held.done) || 0, held: true });
   }

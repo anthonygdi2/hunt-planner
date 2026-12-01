@@ -685,4 +685,16 @@ export default {
   "Profit untested for Elite": "Ganancia sin probar en Elite",
   "Elite task": "Tarea Elite",
   "Its bounty creature’s kills count only toward its Elite numbers.": "Las kills de su criatura de bounty solo cuentan para sus números Elite.",
+  // Winter Update 2026: Elite in the plan (views.js, explain.js, plan.js)
+  "Elite points": "Puntos Elite",
+  "For offer {letter}: {creature}, Elite. Pick it with Elite on once the spot is free.": "Para la oferta {letter}: {creature}, Elite. Elígela con Elite activado cuando el spot esté libre.",
+  "For offer {letter}: {creature}. Pick it with Elite off once the spot is free.": "Para la oferta {letter}: {creature}. Elígela con Elite desactivado cuando el spot esté libre.",
+  "{amount} Elite Bounty Points/h": "{amount} Elite Bounty Points/h",
+  "Without Elite it pays more here: Elite’s slower kills cost more than its rewards add. Turn Elite off before you pick it.": "Sin Elite rinde más aquí: las kills más lentas de Elite cuestan más de lo que suman sus recompensas. Desactiva Elite antes de elegirla.",
+  "Elite: {creature} kills per hour as your Elite hunts here show; the task pays double exp, Elite Bounty Points and as much dust.": "Elite: kills de {creature} por hora según tus cacerías Elite aquí; la tarea paga el doble de exp, Elite Bounty Points y la misma cantidad de dust.",
+  "Elite: about 25% fewer {creature} kills per hour (an estimate until you log an Elite hunt here); the task pays double exp, Elite Bounty Points and as much dust.": "Elite: alrededor de un 25% menos de kills de {creature} por hora (una estimación hasta que registres una cacería Elite aquí); la tarea paga el doble de exp, Elite Bounty Points y la misma cantidad de dust.",
+  "Its profit on Elite is untested here.": "Su ganancia en Elite está sin probar aquí.",
+  "Turn Elite on before you pick it.": "Activa Elite antes de elegirla.",
+  "Compare Elite": "Comparar Elite",
+  "The plan values each offer with and without Elite and says which to pick.": "El plan valora cada oferta con y sin Elite y dice cuál elegir.",
 };

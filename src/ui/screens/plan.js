@@ -66,7 +66,7 @@ function oddsSection(v, on) {
 
 // The Bounty editor: difficulty and tokens, then the three offers while choosing, or the active bounty; in Advanced
 // mode, Log this board and the Silver and Gold odds.
-// view: app/views.js bountyView. on: {difficulty(d), tokens(n), offer(i, patch), pick(i), active(patch), finished(), rerolled(), lists(),
+// view: app/views.js bountyView. on: {difficulty(d), tokens(n), offer(i, patch), pick(i), active(patch), finished(), rerolled(), lists(), compareElite(on),
 // logBoard(), odds(patch), followLog(), done()}.
 export function bountyEditor(view, on) {
   const KINDS = view.kinds;
@@ -107,7 +107,10 @@ export function bountyEditor(view, on) {
     h("div", { class: "hp-lists-line" }, h("span", { class: "hp-small" }, view.lists),
       h("button", { id: "bounty-lists", type: "button", class: "hp-linkbtn", onClick: on.lists }, t("Edit lists"))),
     h("datalist", { id: "bounty-names" }, view.suggestions.map((n) => h("option", { value: n }))),
-    view.mode === "active" ? activeCard : [h("p", { id: "bounty-elite-note", class: "hp-p hp-caption" }, view.eliteNote), view.offers.map(offerCard),
+    view.mode === "active" ? activeCard : [h("p", { id: "bounty-elite-note", class: "hp-p hp-caption" }, view.eliteNote),
+      h("div", { class: "hp-row" }, h("span", null, h("b", null, t("Compare Elite")), h("br"), h("span", { class: "hp-caption" }, t("The plan values each offer with and without Elite and says which to pick."))),
+        switchCtl({ id: "bounty-compare-elite", label: t("Compare Elite"), on: view.compareElite, onToggle: on.compareElite })),
+      view.offers.map(offerCard),
       view.odds && view.odds.board ? h("div", { class: "hp-field" },
         h("button", { id: "bounty-log", type: "button", class: "hp-btn", disabled: !view.odds.board.canLog, onClick: on.logBoard }, t("Log this board")),
         h("span", { id: "bounty-log-note", class: "hp-caption", "aria-live": "polite" }, view.odds.board.text)) : null,

@@ -65,12 +65,13 @@ export const readHuntSources = (p) => ({ otherVocation: !!(p && p.otherVocationH
 
 // The goal weights, whole numbers 0-5: stored as `goal` since the redesign. Older profiles have `weights` on a 0-10
 // scale, read as w > 0 ? max(1, round(w / 2)) : 0 (ARCHITECTURE.md, State model). Neither: Exp.
-const GOAL_FIELDS = ["xp", "profit", "charm", "bounty"];
+// elite (Elite points) since the Winter Update 2026; older builds ignore it.
+const GOAL_FIELDS = ["xp", "profit", "charm", "bounty", "elite"];
 export function readGoal(p) {
   const out = {}, g = p && p.goal, old = p && p.weights;
   if (g && typeof g === "object") GOAL_FIELDS.forEach((k) => { const v = Math.round(Number(g[k])); out[k] = isFinite(v) && v > 0 ? Math.min(5, v) : 0; });
   else if (old && typeof old === "object") GOAL_FIELDS.forEach((k) => { const v = Number(old[k]); out[k] = isFinite(v) && v > 0 ? Math.max(1, Math.round(Math.min(10, v) / 2)) : 0; });
-  else return { xp: 5, profit: 0, charm: 0, bounty: 0 };
+  else return { xp: 5, profit: 0, charm: 0, bounty: 0, elite: 0 };
   return out;
 }
 // The profile fields that store goal weights: `goal`, and the old 0-10 `weights` kept in step (twice each weight, the
@@ -351,6 +352,8 @@ export function readBountyUpgrades(p) {
   const u = p && p.bountyUpgrades && typeof p.bountyUpgrades === "object" ? p.bountyUpgrades : {};
   return { weeklyTalisman: u.weeklyTalisman === true, doubleTokenCap: u.doubleTokenCap === true };
 }
+// Compare Elite: the plan values each board offer with and without Elite and names the better (false unless stored true).
+export const readCompareElite = (p) => !!(p && p.compareElite === true);
 // The Elite Bounty Points balance as the game shows it (a whole number up to 10,000,000), or null when not typed.
 export const EBP_MAX = 10000000;
 export function readEbp(p) { const n = plNum(p && p.ebp, 0, EBP_MAX); return n == null ? null : Math.floor(n); }

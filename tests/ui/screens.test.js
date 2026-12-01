@@ -339,6 +339,28 @@ test("level requirements: locked difficulties shown with the reason in the Bount
   assert.equal(document.querySelector("#wk-diff-note").textContent, "Master needs level 400");
 });
 
+test("plan: Elite points in the goal mixer, and Compare Elite in the Bounty editor (Winter Update 2026)", async () => {
+  const { goalMixView, bountyView } = await import("../../src/app/views.js");
+  const { makeCatalog } = await import("../../src/core/catalog.js");
+  const plan = await import("../../src/ui/screens/plan.js");
+  const goal = { xp: 5, profit: 0, charm: 0, bounty: 0, elite: 0 };
+  assert.deepEqual(goalMixView(goal, false).rows.map((r) => r.key), ["xp", "profit", "charm", "bounty"], "not relevant yet: hidden");
+  assert.deepEqual(goalMixView(goal, true).rows.map((r) => r.key), ["xp", "profit", "charm", "bounty", "elite"]);
+  assert.equal(goalMixView(Object.assign({}, goal, { elite: 2 }), false).rows.length, 5, "weighed: always shown");
+  assert.equal(goalMixView(Object.assign({}, goal, { elite: 2 }), false).shareText, "Exp 71% · Elite points 29%");
+  assert.equal(goalMixView({ xp: 5, profit: 0, charm: 0, bounty: 0 }, false).chip.value, "Exp", "a goal saved before Elite points");
+  const catalog = makeCatalog([{ n: "Cobra Assassin", c: "H", m: 12 }]);
+  const blank = { slug: null, kills: null, kind: "normal", exp: null };
+  const s = spy(), bounty = { compareElite: s.fn("compareElite") };
+  const v = bountyView({ difficulty: "master", tokens: 2, mode: "offers", offers: [blank, blank, blank], active: null }, catalog);
+  assert.equal(v.compareElite, false);
+  const $ = mount(plan.render({ goal: { chip: { label: "Goal", value: "Exp", set: true } }, bounty: v }, { open: "bounty" }, { toggle() {}, bounty }));
+  assert.equal($("#bounty-compare-elite").getAttribute("aria-checked"), "false");
+  $("#bounty-compare-elite").click();
+  assert.deepEqual(s.calls, [["compareElite", true]]);
+  assert.equal(bountyView({ difficulty: "master", tokens: 2, compareElite: true, mode: "offers", offers: [blank, blank, blank], active: null }, catalog).compareElite, true);
+});
+
 test("plan: the bounty difficulties compared in the Bounty editor", async () => {
   const { bountyView, difficultyAdvice } = await import("../../src/app/views.js");
   const { makeCatalog } = await import("../../src/core/catalog.js");

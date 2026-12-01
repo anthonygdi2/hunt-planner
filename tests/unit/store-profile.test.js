@@ -29,14 +29,14 @@ test("settings: world moves from the planner state, Taken length defaults to 45 
 });
 
 test("goal weights: 0-5 as goal, migrated from the old 0-10 weights", () => {
-  assert.deepEqual(readGoal({}), { xp: 5, profit: 0, charm: 0, bounty: 0 }, "nothing stored: Exp");
+  assert.deepEqual(readGoal({}), { xp: 5, profit: 0, charm: 0, bounty: 0, elite: 0 }, "nothing stored: Exp");
   // w > 0 ? max(1, round(w / 2)) : 0
-  assert.deepEqual(readGoal({ weights: { xp: 10, profit: 0, charm: 0, bounty: 0 } }), { xp: 5, profit: 0, charm: 0, bounty: 0 });
-  assert.deepEqual(readGoal({ weights: { xp: 6, profit: 3, charm: 0, bounty: 1 } }), { xp: 3, profit: 2, charm: 0, bounty: 1 });
-  assert.deepEqual(readGoal({ weights: { xp: 5, profit: 5 } }), { xp: 3, profit: 3, charm: 0, bounty: 0 });
-  assert.deepEqual(readGoal({ weights: { xp: 15, profit: -2, charm: "x" } }), { xp: 5, profit: 0, charm: 0, bounty: 0 });
-  assert.deepEqual(readGoal({ weights: { xp: 10 }, goal: { xp: 4, profit: 2, charm: 9, bounty: 0.4 } }), { xp: 4, profit: 2, charm: 5, bounty: 0 }, "goal wins");
-  assert.deepEqual(goalPatch({ xp: 4, profit: 2, charm: 0, bounty: 0 }), { goal: { xp: 4, profit: 2, charm: 0, bounty: 0 }, weights: { xp: 8, profit: 4, charm: 0, bounty: 0 } },
+  assert.deepEqual(readGoal({ weights: { xp: 10, profit: 0, charm: 0, bounty: 0 } }), { xp: 5, profit: 0, charm: 0, bounty: 0, elite: 0 });
+  assert.deepEqual(readGoal({ weights: { xp: 6, profit: 3, charm: 0, bounty: 1 } }), { xp: 3, profit: 2, charm: 0, bounty: 1, elite: 0 });
+  assert.deepEqual(readGoal({ weights: { xp: 5, profit: 5 } }), { xp: 3, profit: 3, charm: 0, bounty: 0, elite: 0 });
+  assert.deepEqual(readGoal({ weights: { xp: 15, profit: -2, charm: "x" } }), { xp: 5, profit: 0, charm: 0, bounty: 0, elite: 0 });
+  assert.deepEqual(readGoal({ weights: { xp: 10 }, goal: { xp: 4, profit: 2, charm: 9, bounty: 0.4 } }), { xp: 4, profit: 2, charm: 5, bounty: 0, elite: 0 }, "goal wins");
+  assert.deepEqual(goalPatch({ xp: 4, profit: 2, charm: 0, bounty: 0, elite: 1 }), { goal: { xp: 4, profit: 2, charm: 0, bounty: 0, elite: 1 }, weights: { xp: 8, profit: 4, charm: 0, bounty: 0, elite: 2 } },
     "old weights kept in step at twice the scale");
 });
 

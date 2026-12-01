@@ -686,4 +686,16 @@ export default {
   "Profit untested for Elite": "Zysk niesprawdzony dla Elite",
   "Elite task": "Zadanie Elite",
   "Its bounty creature’s kills count only toward its Elite numbers.": "Zabicia jego potwora z bounty liczą się tylko do jego liczb Elite.",
+  // Winter Update 2026: Elite in the plan (views.js, explain.js, plan.js)
+  "Elite points": "Punkty Elite",
+  "For offer {letter}: {creature}, Elite. Pick it with Elite on once the spot is free.": "Dla oferty {letter}: {creature}, Elite. Wybierz ją z włączonym Elite, gdy spot będzie wolny.",
+  "For offer {letter}: {creature}. Pick it with Elite off once the spot is free.": "Dla oferty {letter}: {creature}. Wybierz ją z wyłączonym Elite, gdy spot będzie wolny.",
+  "{amount} Elite Bounty Points/h": "{amount} Elite Bounty Points/h",
+  "Without Elite it pays more here: Elite’s slower kills cost more than its rewards add. Turn Elite off before you pick it.": "Bez Elite opłaca się tu bardziej: wolniejsze zabicia na Elite kosztują więcej, niż dodają jego nagrody. Wyłącz Elite, zanim ją wybierzesz.",
+  "Elite: {creature} kills per hour as your Elite hunts here show; the task pays double exp, Elite Bounty Points and as much dust.": "Elite: zabicia {creature} na godzinę według twoich polowań Elite tutaj; zadanie daje podwójny exp, Elite Bounty Points i tyle samo dustu.",
+  "Elite: about 25% fewer {creature} kills per hour (an estimate until you log an Elite hunt here); the task pays double exp, Elite Bounty Points and as much dust.": "Elite: około 25% mniej zabić {creature} na godzinę (szacunek, dopóki nie zapiszesz tu polowania Elite); zadanie daje podwójny exp, Elite Bounty Points i tyle samo dustu.",
+  "Its profit on Elite is untested here.": "Zysk na Elite nie jest tu sprawdzony.",
+  "Turn Elite on before you pick it.": "Włącz Elite, zanim ją wybierzesz.",
+  "Compare Elite": "Porównaj Elite",
+  "The plan values each offer with and without Elite and says which to pick.": "Plan wycenia każdą ofertę z Elite i bez niego i mówi, którą wybrać.",
 };

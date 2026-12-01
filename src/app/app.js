@@ -13,7 +13,7 @@ import { PRESETS, readWeights } from "../core/score.js";
 import { boardSlotTags } from "../core/slots.js";
 import { makeRepo } from "../store/repo.js";
 import { PREF } from "../store/prefs.js";
-import { plDefaults, readSettings, sourcesPatch, SOURCE_PRESETS, readTheme, TAKEN_MINUTES, goalPatch, OFFER_KINDS, blankOffer, readOfferOdds, readTalisman, readBountyUpgrades, readEbp, EBP_MAX, WEEKLY_SLOTS, readHunting, readHunt, readBoosts, LEVEL_WINDOWS } from "../store/schema.js";
+import { plDefaults, readSettings, sourcesPatch, SOURCE_PRESETS, readTheme, TAKEN_MINUTES, goalPatch, OFFER_KINDS, blankOffer, readOfferOdds, readTalisman, readBountyUpgrades, readEbp, EBP_MAX, readCompareElite, WEEKLY_SLOTS, readHunting, readHunt, readBoosts, LEVEL_WINDOWS } from "../store/schema.js";
 import { makeActions } from "./actions.js";
 import { makeWatchers, mergeProfiles } from "./state.js";
 import { makeModel, makePlanCache } from "./model.js";
@@ -443,6 +443,8 @@ export function createApp({ data, prefs, now, browserLang }) {
       if (!(key in cur) || cur[key] === !!on) return;
       updateCharacter({ bountyUpgrades: Object.assign({}, cur, { [key]: !!on }) });
     },
+    // Compare Elite: the plan values each board offer with and without Elite and says which to pick.
+    setCompareElite(on) { if (readCompareElite(profile() || {}) !== !!on) updateCharacter({ compareElite: !!on }); },
     // The Elite Bounty Points balance as the game shows it; empty clears it. Nothing changes for a value out of range.
     setEbp(v) {
       const raw = String(v == null ? "" : v).trim().replace(/[.,\s]/g, ""), n = raw === "" ? null : Number(raw);

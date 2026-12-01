@@ -2,7 +2,7 @@
 // Values are goal scores per hour (score.js weightedValue against the pool's best metrics); a task's value is earned
 // over its hours, and future hours are discounted by RHO per hour.
 import { TASK, TOKEN_CAP, SLOTS, KIND_MULT, OFFER_ODDS, OFFER_ODDS_PRIOR } from "../data/rules.js";
-import { GOAL_KEYS, weightedValue } from "./score.js";
+import { GOAL_KEYS, weightedValue, goalValue } from "./score.js";
 
 // Discount rate per hour of hunting: how much less a task finished later is worth.
 export const RHO = 1 / 40;
@@ -67,7 +67,7 @@ export function poolModel(diff, { weights: w, pool, preferred, unwanted, metrics
   pool.forEach((p) => {
     if (unw[p.it.slug]) return;
     const e = p.e, m = metricsFor(p.it, e);
-    keys.forEach((k) => { if (m[k] != null) { const a = Math.abs(m[k]); if (!(max[k] >= a)) max[k] = a; } });
+    keys.forEach((k) => { const v = goalValue(m, k); if (v != null) { const a = Math.abs(v); if (!(max[k] >= a)) max[k] = a; } });
     rows.push({ it: p.it, e, m, w: pref[p.it.slug] ? SLOTS.preferredWeight : 1 });
     blocked.push(!!p.blocked);
   });

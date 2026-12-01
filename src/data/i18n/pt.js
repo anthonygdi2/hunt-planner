@@ -685,4 +685,16 @@ export default {
   "Profit untested for Elite": "Lucro não testado em Elite",
   "Elite task": "Task Elite",
   "Its bounty creature’s kills count only toward its Elite numbers.": "As kills da criatura da bounty contam só para os números Elite dela.",
+  // Winter Update 2026: Elite in the plan (views.js, explain.js, plan.js)
+  "Elite points": "Pontos Elite",
+  "For offer {letter}: {creature}, Elite. Pick it with Elite on once the spot is free.": "Para a oferta {letter}: {creature}, Elite. Escolha com Elite ligado quando o spot estiver livre.",
+  "For offer {letter}: {creature}. Pick it with Elite off once the spot is free.": "Para a oferta {letter}: {creature}. Escolha com Elite desligado quando o spot estiver livre.",
+  "{amount} Elite Bounty Points/h": "{amount} Elite Bounty Points/h",
+  "Without Elite it pays more here: Elite’s slower kills cost more than its rewards add. Turn Elite off before you pick it.": "Sem Elite rende mais aqui: as kills mais lentas do Elite custam mais do que as recompensas somam. Desligue o Elite antes de escolher.",
+  "Elite: {creature} kills per hour as your Elite hunts here show; the task pays double exp, Elite Bounty Points and as much dust.": "Elite: kills de {creature} por hora conforme suas hunts Elite aqui; a task paga o dobro de exp, Elite Bounty Points e a mesma quantidade de dust.",
+  "Elite: about 25% fewer {creature} kills per hour (an estimate until you log an Elite hunt here); the task pays double exp, Elite Bounty Points and as much dust.": "Elite: cerca de 25% menos kills de {creature} por hora (uma estimativa até você registrar uma hunt Elite aqui); a task paga o dobro de exp, Elite Bounty Points e a mesma quantidade de dust.",
+  "Its profit on Elite is untested here.": "O lucro em Elite não foi testado aqui.",
+  "Turn Elite on before you pick it.": "Ligue o Elite antes de escolher.",
+  "Compare Elite": "Comparar Elite",
+  "The plan values each offer with and without Elite and says which to pick.": "O plano avalia cada oferta com e sem Elite e diz qual escolher.",
 };

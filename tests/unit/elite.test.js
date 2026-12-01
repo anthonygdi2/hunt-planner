@@ -94,3 +94,52 @@ test("the model: Elite offers use the character's Elite hunts there, else the es
   close(mEst.hours, 400 / 225, "estimated: 300 × 0.75");
   assert.equal(mEst.profit, null, "profit untested");
 });
+
+test("Elite points as a goal: 0 unless on an Elite task, and in the Why? text", async () => {
+  const { goalValue, weightedValue } = await import("../../src/core/score.js");
+  const { partsWhy, eliteWhy } = await import("../../src/core/explain.js");
+  assert.equal(goalValue({ xp: 1 }, "elite"), 0, "no Elite points: 0, not missing");
+  assert.equal(goalValue({ xp: 1 }, "profit"), null, "other goals stay missing");
+  assert.equal(goalValue({ elite: 3 }, "elite"), 3);
+  assert.equal(weightedValue({ xp: 1 }, { xp: 1, elite: 1 }, ["xp", "elite"], { xp: 1, elite: 10 }), 0.5);
+  const ctx = { catalog, chalRates: {}, entries: {}, bestiaryBonus: 0, raidP: 0, expTable: {} };
+  const rec = { kph: 300, xph: 2e6, pph: null };
+  assert.equal("elite" in metrics(catalog.bySlug["cobra-assassin"], rec, Object.assign({ diff: "master", kills: 450, mult: 1 }, ctx)), false, "not Elite: no field");
+  close(metrics(catalog.bySlug["cobra-assassin"], rec, Object.assign({ diff: "master", kills: 450, mult: 8, elite: true }, ctx)).elite, 480 / 1.5, "Platinum Master: 480 points over 1.5 hours");
+  const sp = { id: "b", name: "Bastion", meta: {} }, nums = { src: "own", kph: { "cobra-assassin": 400 }, xph: 2e6, pph: 1e5 };
+  const v = spotValue(sp, nums, { held: { slug: "cobra-assassin", kills: 400, elite: true }, diff: "master" }, ctx);
+  close(v.m.elite, 60, "60 points over the hour the task takes");
+  assert.equal("elite" in spotValue(sp, nums, { held: { slug: "cobra-assassin", kills: 400 }, diff: "master" }, ctx).m, false);
+  const why = partsWhy(Object.assign(v, { v: 1 }), { sc: { keys: ["xp", "elite"] }, pct: () => 90 });
+  assert.match(why, /60 Elite Bounty Points\/h/);
+  // What Elite costs and pays, and which way to set the board.
+  const off = { i: 1, name: "Cobra Assassin", elite: true };
+  assert.match(eliteWhy({ offer: off, elite: "estimate", profitUntested: true }, {}), /about 25% fewer Cobra Assassin kills per hour.*double exp.*Its profit on Elite is untested here\.$/);
+  assert.match(eliteWhy({ offer: Object.assign({ flipped: true }, off), elite: "own" }, {}), /as your Elite hunts here show.*Turn Elite on before you pick it\.$/);
+  assert.match(eliteWhy({ offer: { i: 1, name: "x", elite: false, flipped: true } }, {}), /Without Elite it pays more here.*Turn Elite off/);
+  assert.equal(eliteWhy({ offer: { i: 1, name: "x", elite: false } }, {}), "", "the board's setting stands: nothing to say");
+});
+
+test("Compare Elite: each offer valued with and without Elite, the better one named", async () => {
+  const { planOffers } = await import("../../src/core/plan.js");
+  const board = [{ slug: "cobra-assassin", kills: 400 }];
+  assert.deepEqual(planOffers(board, null, "master", catalog).map((o) => o.key), ["o0"], "off: as typed");
+  const both = planOffers(board, null, "master", catalog, { compareElite: true });
+  assert.deepEqual(both.map((o) => [o.key, o.elite, !!o.flipped]), [["o0", false, false], ["o0e", true, true]]);
+  assert.deepEqual(planOffers(board, { slug: "cobra-assassin", kills: 400, done: 10 }, "master", catalog, { compareElite: true }).map((o) => [o.key, o.held]),
+    [["o0", true], ["o0e", false]], "the active bounty is the offer as typed");
+  // Through the model: a spot where the bounty creature is all of it. Elite pays when the reward is a big part of the
+  // exp (1,875 × 300 = 562.5k/h against 1kk hunting), not when it's small (against 3kk).
+  const state = (xp, offerElite) => ({ catalog, reference: [], pid: "a", profile: { vocation: "Elite Knight", level: 500, compareElite: true }, entries: {}, advanced: false, difficulty: "master",
+    sessions: [{ id: "n", spot: "Bastion", hours: 1, rawXp: xp, balance: 1e5, by: { pid: "a" }, end: "2026-12-01T10:00:00", kills: [{ slug: "cobra-assassin", count: 300 }] }],
+    expTable: { "cobra-assassin": 1000 }, planner: { state: { bounty: { difficulty: "master", tokens: 0, mode: "offers", offers: [{ slug: "cobra-assassin", kills: 400, elite: offerElite }] } } } });
+  const first = (st) => { const M = makeModel(st, null, 0); return M.planChain(M.plannerCtx({ marks: {} })).steps.filter((s) => s.kind === "go")[0]; };
+  const cheap = first(state(1e6, false));
+  assert.deepEqual([cheap.offer.key, cheap.offer.elite], ["o0e", true], "Elite pays more here");
+  assert.match(cheap.why, /Turn Elite on before you pick it\./);
+  const rich = first(state(3e6, true));
+  assert.deepEqual([rich.offer.key, rich.offer.elite], ["o0e", false], "the board says Elite; without it pays more");
+  assert.match(rich.why, /Turn Elite off before you pick it\./);
+  const off = makeModel(Object.assign(state(1e6, false), { profile: { vocation: "Elite Knight", level: 500 } }), null, 0);
+  assert.equal(off.planChain(off.plannerCtx({ marks: {} })).steps.filter((s) => s.kind === "go")[0].offer.key, "o0", "Compare Elite off: as typed");
+});
