@@ -11,7 +11,9 @@ export const VOCATIONS = deepFreeze(["Elite Knight", "Royal Paladin", "Elder Dru
 export const DIFFICULTIES = deepFreeze(["beginner", "adept", "expert", "master"]);
 
 // Task pools as the bitmask in creatures.json's `m` (TibiaWiki Task Board, verified by checksum, September 2026:
-// Beginner 153, Adept 450, Expert 498, Master 280 creatures). Pools follow bestiary class: Easy → Beginner + Adept,
+// Beginner 153, Adept 450, Expert 498, Master 280 creatures; since the Winter Update 2026, Beginner 153, Adept 450,
+// Expert 507, Master 292: 9 new Hard and 3 new Challenging creatures, tibia.gg's counts, classes confirmed on English
+// TibiaWiki December 1, 2026). Pools follow bestiary class: Easy → Beginner + Adept,
 // Medium → Adept + Expert, Hard → Expert + Master, Challenging → Master.
 export const POOL_BIT = deepFreeze({ beginner: 1, adept: 2, expert: 4, master: 8 });
 export const ALL_POOLS = 15;

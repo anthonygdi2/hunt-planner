@@ -61,7 +61,7 @@ Source: TibiaWiki BR, Winter Update 2026 page.
 4. **Starting rarity chances and per-skip increment.** Unknown. The planner keeps learning Silver, Gold and Platinum frequency from logged boards, and doesn't model per-creature skip counts until there's data.
 5. **Kill ranges.** TibiaWiki BR now lists Beginner 50–110, Adept 80–190, Expert 150–310, Master 300–600 and calls them approximate. That conflicts with `TASK` in `rules.js` (50–100, 100–200, 200–400, 300–600). `TASK` stays as it is; this is logged as a discrepancy. Optional: let logged offers show the observed minimum and maximum per difficulty.
 6. **Same creature as both bounty and weekly task, with the weekly Talisman unlocked.** Whether the bonus applies once or twice is unknown. Default: once.
-7. **New creatures' bestiary class.** Inferred from charm points. Confirm on English TibiaWiki before adding them to `creatures.json`.
+7. **New creatures' bestiary class.** Answered December 1, 2026: English TibiaWiki's infoboxes give all 12 as common, not bosses, with the exp above; Giant Rat, Greater Greed, Greed Elemental, Greedcarrier Rat, Greedweaver, Hoarder Rat and Omega Bastion, Battler and Bulwark Hard, Omega Cinderflayer, Moonbreaker and Rampart Challenging. They're in `creatures.json` (S9), with their exp and hit points in `tools/reference/wiki-exp.json` and `wiki-hp.json`.
 8. **Whether the board's reward exp includes Elite.** The planner takes a Challenging creature's reward, typed from the board, to include Elite as it includes the rarity (S3: used as is, and divided by 2 when learning the creature's rate). Unverified. Confirm by comparing one Challenging offer's reward with Elite on and off.
 
 ## What the planner does with it
