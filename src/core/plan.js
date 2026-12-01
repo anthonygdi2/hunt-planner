@@ -1,7 +1,7 @@
 // Where to hunt: what a session at a spot is worth, the ranked options, and the chain of steps.
 import { norm } from "./text.js";
 import { creatureInPool } from "./catalog.js";
-import { taskReward, kindMult } from "./rewards.js";
+import { taskReward, kindMult, eliteBountyPoints } from "./rewards.js";
 import { bestiaryOf, bestiaryRate, expShares, hpShares, lootMult, killMult } from "./metrics.js";
 import { GOAL_KEYS, weightedValue } from "./score.js";
 import { RHO, taskShape, rateThreshold } from "./reroll.js";
@@ -192,13 +192,13 @@ export function planOffers(board, held, diff, catalog) {
   (board || []).forEach((o, i) => {
     const c = o && (o.slug ? catalog.bySlug[o.slug] : catalog.byName[norm(o.name || "")]);
     if (!c || !creatureInPool(c, diff)) return;
-    out.push({ key: "o" + i, i, slug: c.slug, name: c.name, kills: o.kills, kind: o.kind, exp: o.exp, done: 0, held: false });
+    out.push({ key: "o" + i, i, slug: c.slug, name: c.name, kills: o.kills, kind: o.kind, exp: o.exp, elite: !!o.elite, done: 0, held: false });
   });
   const h = held && catalog.bySlug[held.slug];
   if (h) {
     const on = out.filter((o) => o.slug === h.slug && (!o.kills || !held.kills || Number(o.kills) === Number(held.kills)))[0];
-    if (on) { on.held = true; on.done = Number(held.done) || 0; if (!on.kills) on.kills = held.kills; }
-    else out.push({ key: "held", i: -1, slug: h.slug, name: h.name, kills: held.kills, kind: held.kind, exp: held.exp, done: Number(held.done) || 0, held: true });
+    if (on) { on.held = true; on.done = Number(held.done) || 0; on.elite = !!held.elite; if (!on.kills) on.kills = held.kills; }
+    else out.push({ key: "held", i: -1, slug: h.slug, name: h.name, kills: held.kills, kind: held.kind, exp: held.exp, elite: !!held.elite, done: Number(held.done) || 0, held: true });
   }
   return out;
 }
@@ -285,7 +285,8 @@ export function planChain(po, ctx) {
   const active = offers.filter((o) => o.held)[0] || null;
   const t = ctx.t || EN, steps = [], why = { sc, pct, tokens, options, chosen, order: keep, offers, worth, now, active, t };
   if (active && Number(active.kills) > 0 && active.done >= Number(active.kills)) steps.push({ kind: "finish", offer: active, text: t("Claim {creature}’s task reward", { creature: active.name }),
-    why: t("No kills left. Claiming it pays the reward, {points} bounty points and a reroll token; then choose from new offers.", { points: TASK[ctx.diff].points * kindMult(active.kind) }) });
+    why: active.elite ? t("No kills left. Claiming it pays the reward, {points} bounty points, {ebp} Elite Bounty Points and a reroll token; then choose from new offers.", { points: TASK[ctx.diff].points * kindMult(active.kind), ebp: eliteBountyPoints(ctx.diff, active.kind) })
+      : t("No kills left. Claiming it pays the reward, {points} bounty points and a reroll token; then choose from new offers.", { points: TASK[ctx.diff].points * kindMult(active.kind) }) });
   if (tokens === 0 && !unknown) steps.push({ kind: "claim", text: t("Claim your daily reroll token if you haven’t today, then re-plan"),
     why: t("You have no reroll tokens left. Each day gives one to claim, and each finished bounty gives another.") });
   chosen.forEach((o, n) => {

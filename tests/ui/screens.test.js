@@ -276,6 +276,41 @@ test("plan: the Bounty editor while choosing offers and once one is picked", asy
   assert.match($("#chip-bounty").className, /\bwarn\b/);
 });
 
+test("plan: Platinum and Elite in the Bounty editor (Winter Update 2026)", async () => {
+  const { bountyView } = await import("../../src/app/views.js");
+  const { makeCatalog } = await import("../../src/core/catalog.js");
+  const plan = await import("../../src/ui/screens/plan.js");
+  const catalog = makeCatalog([{ n: "Cobra Assassin", c: "H", m: 12 }, { n: "Gorerilla", c: "C", m: 8 }]);
+  const blank = { slug: null, kills: null, kind: "normal", exp: null };
+  const choosing = { difficulty: "master", tokens: 4, mode: "offers", active: null,
+    offers: [{ slug: "cobra-assassin", kills: 450, kind: "platinum", exp: null, elite: true }, { slug: "gorerilla", kills: 400, kind: "silver", exp: null }, blank] };
+  const s = spy(), bounty = {};
+  ["offer", "active"].forEach((k) => { bounty[k] = s.fn(k); });
+  const goal = { chip: { label: "Goal", value: "Exp", set: true } };
+  const v = bountyView(choosing, catalog);
+  assert.deepEqual(v.kinds.map((k) => k.label), ["Normal", "Silver", "Gold", "Platinum"]);
+  assert.deepEqual(v.offers.map((o) => o.elite), [true, false, false]);
+  assert.equal(v.tokenCap, 10, "no cap given: 10");
+  let $ = mount(plan.render({ goal, bounty: v }, { open: "bounty" }, { toggle() {}, bounty }));
+  assert.equal($('[aria-label="Offer A kind"] button[aria-pressed="true"]').textContent, "Platinum");
+  assert.equal($("#offer-0-elite").getAttribute("aria-checked"), "true");
+  assert.equal($("#offer-1-elite").getAttribute("aria-checked"), "false");
+  assert.equal($("#offer-1-elite").getAttribute("aria-label"), "Offer B Elite");
+  assert.match($("#bounty-elite-note").textContent, /75% more damage.*25% less.*double task exp plus Elite Bounty Points/);
+  $("#offer-1-elite").click();
+  $("#offer-0-elite").click();
+  [...document.querySelectorAll('[aria-label="Offer B kind"] button')][3].click();
+  assert.deepEqual(s.calls.splice(0), [["offer", 1, { elite: true }], ["offer", 0, { elite: false }], ["offer", 1, { kind: "platinum" }]]);
+  // The active bounty: its Elite setting can be corrected.
+  const active = bountyView({ difficulty: "master", tokens: 3, cap: 20, mode: "active", offers: [blank, blank, blank], active: { slug: "cobra-assassin", kills: 450, killsLeft: 420, kind: "gold", exp: null, elite: true } }, catalog);
+  assert.equal(active.tokenCap, 20);
+  $ = mount(plan.render({ goal, bounty: active }, { open: "bounty" }, { toggle() {}, bounty }));
+  assert.equal($("#bounty-elite-note"), null, "the note is for choosing offers");
+  assert.equal($("#active-elite").getAttribute("aria-checked"), "true");
+  $("#active-elite").click();
+  assert.deepEqual(s.calls.splice(0), [["active", { elite: false }]]);
+});
+
 test("plan: the bounty difficulties compared in the Bounty editor", async () => {
   const { bountyView, difficultyAdvice } = await import("../../src/app/views.js");
   const { makeCatalog } = await import("../../src/core/catalog.js");

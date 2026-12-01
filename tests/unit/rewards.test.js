@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { kindMult, defaultKills, isChallengingMaster, challengingRate, rewardPerKill, learnChallenging, taskReward } from "../../src/core/rewards.js";
+import { kindMult, defaultKills, isChallengingMaster, challengingRate, rewardPerKill, learnChallenging, taskReward, eliteBountyPoints } from "../../src/core/rewards.js";
 
 const hard = { slug: "cobra-assassin", cls: "H" };
 const gorerilla = { slug: "gorerilla", cls: "C" };
@@ -10,6 +10,7 @@ test("multipliers and default task size", () => {
   assert.equal(kindMult("normal"), 1);
   assert.equal(kindMult("silver"), 2);
   assert.equal(kindMult("gold"), 4);
+  assert.equal(kindMult("platinum"), 8);
   assert.equal(kindMult(undefined), 1);
   assert.equal(kindMult("constructor"), 1);
   assert.equal(defaultKills("master"), 450);
@@ -58,8 +59,26 @@ test("learning a Challenging rate from an offer", () => {
 });
 
 test("a whole task's reward and points", () => {
-  assert.deepEqual(taskReward({ diff: "master", creature: hard, kills: 400, kind: "silver" }), { kills: 400, reward: 1875 * 400 * 2, points: 54 });
-  assert.deepEqual(taskReward({ diff: "expert", creature: hard }), { kills: 300, reward: 510 * 300, points: 16 });
-  assert.deepEqual(taskReward({ diff: "master", creature: gorerilla, kills: "500", exp: 1500000 }), { kills: 500, reward: 1500000, points: 27 });
+  assert.deepEqual(taskReward({ diff: "master", creature: hard, kills: 400, kind: "silver" }), { kills: 400, reward: 1875 * 400 * 2, points: 54, ebp: 0, dust: 0 });
+  assert.deepEqual(taskReward({ diff: "expert", creature: hard }), { kills: 300, reward: 510 * 300, points: 16, ebp: 0, dust: 0 });
+  assert.deepEqual(taskReward({ diff: "master", creature: gorerilla, kills: "500", exp: 1500000 }), { kills: 500, reward: 1500000, points: 27, ebp: 0, dust: 0 });
   assert.equal(taskReward({ diff: "master", creature: gorerilla, kills: 500 }).reward, 2699 * 500);
+});
+
+test("Winter Update 2026: Platinum and Elite rewards", () => {
+  // Platinum: × 8 exp and bounty points.
+  assert.deepEqual(taskReward({ diff: "master", creature: hard, kills: 400, kind: "platinum" }), { kills: 400, reward: 1875 * 400 * 8, points: 216, ebp: 0, dust: 0 });
+  // Elite: double exp reward, bounty points unchanged, Elite Bounty Points and dust per difficulty × the rarity.
+  assert.deepEqual(taskReward({ diff: "master", creature: hard, kills: 400, elite: true }), { kills: 400, reward: 1875 * 400 * 2, points: 27, ebp: 60, dust: 60 });
+  assert.deepEqual(taskReward({ diff: "master", creature: hard, kills: 400, kind: "platinum", elite: true }), { kills: 400, reward: 1875 * 400 * 8 * 2, points: 216, ebp: 480, dust: 480 },
+    "Platinum Master Elite: 480 Elite Bounty Points and 480 dust");
+  assert.deepEqual(["beginner", "adept", "expert", "master"].map((d) => eliteBountyPoints(d, "normal")), [1, 10, 30, 60]);
+  assert.equal(eliteBountyPoints("expert", "gold"), 120);
+  assert.equal(taskReward({ diff: "expert", creature: hard, kills: 300, elite: false }).reward, 510 * 300, "not Elite: as before");
+  // A Challenging reward typed from the game is used as it is (it includes the rarity and Elite).
+  assert.equal(taskReward({ diff: "master", creature: gorerilla, kills: 500, exp: 3000000, elite: true }).reward, 3000000);
+  // Learning from an Elite offer takes Elite out of the rate, and says it was Elite.
+  const at = "2026-12-01T18:00:00.000Z";
+  const el = learnChallenging({}, gorerilla, { kills: 400, exp: 1627800 * 2, kind: "gold", elite: true, level: 700, at });
+  assert.deepEqual(el.gorerilla, [{ kills: 400, exp: 1627800 * 2, kind: "gold", perKill: 1017.38, level: 700, at, elite: true }]);
 });

@@ -62,6 +62,7 @@ Source: TibiaWiki BR, Winter Update 2026 page.
 5. **Kill ranges.** TibiaWiki BR now lists Beginner 50–110, Adept 80–190, Expert 150–310, Master 300–600 and calls them approximate. That conflicts with `TASK` in `rules.js` (50–100, 100–200, 200–400, 300–600). `TASK` stays as it is; this is logged as a discrepancy. Optional: let logged offers show the observed minimum and maximum per difficulty.
 6. **Same creature as both bounty and weekly task, with the weekly Talisman unlocked.** Whether the bonus applies once or twice is unknown. Default: once.
 7. **New creatures' bestiary class.** Inferred from charm points. Confirm on English TibiaWiki before adding them to `creatures.json`.
+8. **Whether the board's reward exp includes Elite.** The planner takes a Challenging creature's reward, typed from the board, to include Elite as it includes the rarity (S3: used as is, and divided by 2 when learning the creature's rate). Unverified. Confirm by comparing one Challenging offer's reward with Elite on and off.
 
 ## What the planner does with it
 

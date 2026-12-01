@@ -217,6 +217,14 @@ The facts and open questions are in `docs/WINTER_2026_UPDATE.md`. Each slice wri
 - Model: `model.tokenCap()` is `tokenCap(bountyUpgrades.doubleTokenCap)`; `model.upgrades()` returns the upgrades and `ebp`. With the cap back at 10, tokens above it read as 10.
 - View models: `charactersPageView().character.upgrades {weeklyTalisman, doubleTokenCap}` and `.ebp`; `bountyView().tokenCap` (the stepper's maximum). The switches sit with the Talisman on the character card (every mode, since they change the plan).
 
+**S3 Offers and rewards**
+
+- Core (`core/rewards.js`): `taskReward({diff, creature, kills, kind, exp, chalRates, elite}) → {kills, reward, points, ebp, dust}`. With `elite` the exp reward is × `ELITE.rewardMult` (after the rarity), and `ebp` = `dust` = `eliteBountyPoints(diff, kind)` = `ELITE.points[diff]` × the rarity; without it both are 0 and `reward` and `points` are what they were. Bounty points never change with Elite. A Challenging creature's reward typed from the game is used as it is (assumed to include rarity and Elite, as it includes rarity). `learnChallenging(chalRates, c, {kills, exp, kind, elite, level, at})` divides an Elite reward by `ELITE.rewardMult` too, and keeps `elite: true` on that observation.
+- State: the board log (`rewardObs`) entries gain `elite: true` for an Elite offer (absent otherwise); Platinum is logged as its kind. `loggedOdds` counts every logged offer whatever its Elite flag (Elite doesn't change rarity).
+- Actions: `setOffer(i, {kind: "platinum"})`, `setOffer(i, {elite})`, `setActive({kind: "platinum" | elite})` (S2's write paths).
+- View models: `bountyView().kinds` lists Normal, Silver, Gold and Platinum; each offer and the active bounty get `elite`. The plan's Finish step names the Elite Bounty Points when the active task is Elite.
+- Not yet: the plan's values ignore `elite` until S5 and S6 (the Elite kill rate and the choice between normal and Elite come together, so an Elite offer is never valued at double exp without its slower kills).
+
 ## Decisions
 
 Dated so later sessions know what's settled.

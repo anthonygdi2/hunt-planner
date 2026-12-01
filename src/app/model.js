@@ -125,7 +125,7 @@ export function makeModel(state, derived, now, opts) {
     const a = bounty().active;
     if (!a || bounty().mode !== "active") return null;
     const kills = a.kills || a.killsLeft;
-    return { slug: a.slug, kills, done: kills != null && a.killsLeft != null ? kills - a.killsLeft : 0, killsLeft: a.killsLeft, kind: a.kind, exp: a.exp };
+    return { slug: a.slug, kills, done: kills != null && a.killsLeft != null ? kills - a.killsLeft : 0, killsLeft: a.killsLeft, kind: a.kind, exp: a.exp, ...(a.elite ? { elite: true } : {}) };
   };
   const today = () => {
     // The boosted creature changes at every server save, so yesterday's entry doesn't count.

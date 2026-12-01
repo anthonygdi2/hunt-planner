@@ -450,6 +450,31 @@ test("Winter Update 2026: the shop's upgrades and the 20-token cap", async () =>
   p.w.close();
 });
 
+test("Winter Update 2026: an Elite Platinum offer picked becomes an Elite active bounty, and the board log says so", async () => {
+  const store = fixtureStore();
+  const p = load({ store, prefs: { "btl.profile": "ek" }, now: Date.parse("2026-10-24T18:00:00Z") });
+  await until(() => p.$("#step1-title"), "the plan");
+  await p.click("#chip-bounty");
+  if (p.$("#active-name")) await p.click("#bounty-rerolled");
+  await until(() => p.$("#offer-0-name"), "the offers");
+  await p.type("#offer-0-name", "Cobra Assassin");
+  await p.type("#offer-1-name", "Gorerilla");
+  await p.type("#offer-2-name", "Frazzlemaw");
+  await p.click('[aria-label="Offer B kind"] button:nth-child(4)');
+  await p.click("#offer-1-elite");
+  const pl = () => store["profiles/ek/planner/state"].bounty;
+  await until(() => pl().offers[1].elite === true && pl().offers[1].kind === "platinum", "Elite Platinum saved");
+  await p.click("#offer-1-pick");
+  await until(() => pl().mode === "active", "the active bounty");
+  assert.deepEqual([pl().active.slug, pl().active.kind, pl().active.elite], ["gorerilla", "platinum", true]);
+  const logged = store["profiles/ek"].rewardObs.master.slice(-3);
+  assert.deepEqual(logged.map((o) => [o.name, o.kind, !!o.elite, !!o.picked]), [["Cobra Assassin", "normal", false, false], ["Gorerilla", "platinum", true, true], ["Frazzlemaw", "normal", false, false]]);
+  await until(() => p.$("#active-elite"), "the active card");
+  assert.equal(p.$("#active-elite").getAttribute("aria-checked"), "true");
+  assert.deepEqual(p.errors, []);
+  p.w.close();
+});
+
 test("Spots and a spot page over the golden fixture: search, a variation, Taken, raids, delete a hunt, rename and delete a spot", async () => {
   const store = fixtureStore();
   const p = load({ store, prefs: { "btl.profile": "ek", "btl.adv": "1" }, now: Date.parse("2026-10-24T18:00:00Z") });

@@ -152,11 +152,14 @@ export function bountyView(b, catalog, slots, cmp, odds) {
     advice: difficultyAdvice(cmp),
     lists: sl.preferred.length || sl.unwanted.length ? t("★ Preferred {preferred} of {max} · ⊘ Unwanted {unwanted} of {max}", { preferred: sl.preferred.length, unwanted: sl.unwanted.length, max: SLOTS.max })
       : t("Preferred and Unwanted lists: not set"),
-    offers: b.offers.map((o, i) => ({ i, letter: "ABC"[i], name: name(o.slug), kills: o.kills, kind: o.kind, exp: o.exp, mark: mark(o.slug),
+    // Offer kinds, Platinum since the Winter Update 2026 (Silver, Gold and Platinum are the game's names).
+    kinds: [{ value: "normal", label: t("Normal") }, { value: "silver", label: "Silver" }, { value: "gold", label: "Gold" }, { value: "platinum", label: "Platinum" }],
+    offers: b.offers.map((o, i) => ({ i, letter: "ABC"[i], name: name(o.slug), kills: o.kills, kind: o.kind, exp: o.exp, elite: !!o.elite, mark: mark(o.slug),
       showExp: isChallengingMaster(b.difficulty, c(o.slug)), canPick: !!o.slug })),
-    active: active ? { name: name(b.active.slug), kills: b.active.kills, killsLeft: b.active.killsLeft, kind: b.active.kind, exp: b.active.exp,
+    active: active ? { name: name(b.active.slug), kills: b.active.kills, killsLeft: b.active.killsLeft, kind: b.active.kind, exp: b.active.exp, elite: !!b.active.elite,
       showExp: isChallengingMaster(b.difficulty, c(b.active.slug)) } : null,
     note: t("Pick in game only once the spot is free: the other offers disappear."),
+    eliteNote: t("Elite: its creature deals 75% more damage to you and takes 25% less from you. It pays double task exp plus Elite Bounty Points."),
     suggestions: catalog.poolOf(b.difficulty).map((x) => x.name),
     odds: odds || null,
   };

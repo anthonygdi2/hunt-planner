@@ -226,3 +226,19 @@ test("which creature to put Prey on: the largest share of the spot, and what the
   const b = preyAdvice(NUMS, ctx, 0);
   assert.deepEqual([b.loot, b.damage], [null, null]);
 });
+
+test("Elite on offers and the active bounty reaches the plan, and its finish step names the Elite Bounty Points", () => {
+  const board = [{ slug: "cobra-assassin", kills: 400, kind: "gold", elite: true }, { slug: "cobra-scout", kills: 300 }];
+  assert.deepEqual(planOffers(board, null, "expert", catalog).map((o) => o.elite), [true, false]);
+  assert.equal(planOffers([], { slug: "cobra-assassin", kills: 400, done: 400, kind: "gold", elite: true }, "master", catalog)[0].elite, true);
+  const index = { list: [{ id: "a", name: "A", meta: {} }] };
+  const chainFor = (elite) => {
+    const offers = planOffers([], { slug: "cobra-assassin", kills: 400, done: 400, kind: "gold", elite }, "master", catalog);
+    const po = planOptions({ index, offers, hours: 0, inLens: () => "",
+      valueAt: (sp, o) => ({ id: sp.id, name: sp.name, m: { xp: 1 }, parts: { hunt: 1, today: 0, held: 0, weekly: 0 }, weekly: [], today: [], held: null, src: "own", offer: o }),
+      scale: (all) => scaleSpots(all, { weights: readWeights({ xp: 1 }), model: null }) });
+    return planChain(po, { diff: "master", now: Date.parse("2026-12-01T18:00:00Z"), marks: {}, tokens: 3, tokensUnknown: true, hpd: 3 });
+  };
+  assert.equal(chainFor(true).steps[0].why, "No kills left. Claiming it pays the reward, 108 bounty points, 240 Elite Bounty Points and a reroll token; then choose from new offers.");
+  assert.equal(chainFor(false).steps[0].why, "No kills left. Claiming it pays the reward, 108 bounty points and a reroll token; then choose from new offers.");
+});

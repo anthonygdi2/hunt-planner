@@ -121,7 +121,7 @@ export function createApp({ data, prefs, now, browserLang }) {
     saveBounty({ tokens, mode: "offers", active: null, offers: [blankOffer(), blankOffer(), blankOffer()] });
     updateCharacter({ reroll: Object.assign({}, (profile() || {}).reroll, { left: tokens }) });
   }
-  // Logs the board being chosen from: its three offers (creature, kills, kind, the character's level, and whether each
+  // Logs the board being chosen from: its three offers (creature, kills, kind, elite when Elite, the character's level, and whether each
   // was Preferred or Unwanted with the pool and list sizes then, to test the slot model later), under its difficulty in
   // the profile's rewardObs (the classic page's shape), once per board; the newest OFFER_LOG_MAX per difficulty are
   // kept. picked: the index of the offer taken (it gets picked: true, also on a board logged before), or -1. Nothing
@@ -133,11 +133,11 @@ export function createApp({ data, prefs, now, browserLang }) {
     if (M.boardLogged()) {
       const row = list[list.length - 3 + picked];
       if (picked < 0 || !row || row.picked) return;
-      log[b.difficulty] = list.slice(0, list.length - 3 + picked).concat([Object.assign({}, row, { picked: true })], list.slice(list.length - 2 + picked));
+      log[b.difficulty] = list.slice(0, list.length - 3 + picked).concat([Object.assign({}, row, { picked: true }, b.offers[picked].elite ? { elite: true } : {})], list.slice(list.length - 2 + picked));
     } else {
       const at = iso(), level = Number(p.level) || null;
       const tags = boardSlotTags(b.offers.map((o) => o.slug), catalog.poolOf(b.difficulty), M.slots());
-      const add = b.offers.map((o, i) => Object.assign({ name: catalog.bySlug[o.slug].name, kills: o.kills, kind: o.kind, level, at }, tags[i], i === picked ? { picked: true } : {}));
+      const add = b.offers.map((o, i) => Object.assign({ name: catalog.bySlug[o.slug].name, kills: o.kills, kind: o.kind, level, at }, o.elite ? { elite: true } : {}, tags[i], i === picked ? { picked: true } : {}));
       log[b.difficulty] = list.concat(add).slice(-OFFER_LOG_MAX);
     }
     updateCharacter({ rewardObs: log });
@@ -238,7 +238,7 @@ export function createApp({ data, prefs, now, browserLang }) {
   function learnReward(diff, o) {
     const c = o && o.slug && catalog.bySlug[o.slug], p = profile();
     if (!c || !p || !isChallengingMaster(diff, c) || !(o.exp > 0) || !(o.kills > 0)) return;
-    const next = learnChallenging(p.chalRates && typeof p.chalRates === "object" ? p.chalRates : {}, c, { kills: o.kills, exp: o.exp, kind: o.kind, level: Number(p.level) || null, at: iso() });
+    const next = learnChallenging(p.chalRates && typeof p.chalRates === "object" ? p.chalRates : {}, c, { kills: o.kills, exp: o.exp, kind: o.kind, elite: !!o.elite, level: Number(p.level) || null, at: iso() });
     if (next) updateCharacter({ chalRates: next });
   }
 

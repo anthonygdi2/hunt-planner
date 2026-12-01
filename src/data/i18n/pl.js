@@ -671,4 +671,10 @@ export default {
   "Up to 20 reroll tokens instead of 10.": "Do 20 tokenów rerolla zamiast 10.",
   "Elite Bounty Points (optional)": "Elite Bounty Points (opcjonalnie)",
   "Upgrades this character bought in the Hunting Task Shop. Elite bounty tasks pay the points.": "Ulepszenia, które ta postać kupiła w Hunting Task Shop. Punkty dają zadania bounty Elite.",
+  // Winter Update 2026: Elite and Platinum offers (plan.js, core/plan.js)
+  "Elite: its creature deals 75% more damage to you and takes 25% less from you. It pays double task exp plus Elite Bounty Points.": "Elite: jego potwór zadaje ci o 75% więcej obrażeń i otrzymuje od ciebie o 25% mniej. Daje podwójny exp za zadanie plus Elite Bounty Points.",
+  "No kills left. Claiming it pays the reward, {points} bounty points, {ebp} Elite Bounty Points and a reroll token; then choose from new offers.": "Nie zostały żadne zabicia. Odbiór daje nagrodę, {points} punktów bounty, {ebp} Elite Bounty Points i token reroll; potem wybierz z nowych ofert.",
+  "Elite": "Elite",
+  "Offer {letter} Elite": "Oferta {letter} Elite",
+  "Active bounty Elite": "Aktywne bounty Elite",
 };
