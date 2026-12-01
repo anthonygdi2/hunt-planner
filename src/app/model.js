@@ -10,7 +10,7 @@ import { metrics } from "../core/metrics.js";
 import { poolModel as corePoolModel, readReroll, solvePlan, planKey, commonMax, blendedOdds } from "../core/reroll.js";
 import { compareDifficulties } from "../core/difficulty.js";
 import { scoringWeights } from "../core/score.js";
-import { weeklyBonus as coreWeeklyBonus, serverDay } from "../core/weekly.js";
+import { weeklyBonus as coreWeeklyBonus, serverDay, ANY_CREATURE } from "../core/weekly.js";
 import { weeklyState, weeklyTaskRows, openWeeklyTasks } from "./weekly.js";
 import { spotIndex as coreSpotIndex, spotNumbers, lensCheck as coreLensCheck, huntCheck } from "../core/spots.js";
 import { noNumsWhy as coreNoNumsWhy } from "../core/explain.js";
@@ -172,7 +172,7 @@ export function makeModel(state, derived, now, opts) {
     let nums = spotNums(sp);
     if (!nums) return null;
     if (o.held && o.held.elite) nums = eliteSpotNums(sp, nums, o.held.slug, !!o.held.held) || nums;
-    return coreSpotValue(sp, nums, { hours: o.hours, held: o.held, diff: o.diff || boardDiff(), today: o.today, travel: o.travel, weekly: o.weekly || openWeeklies(), killTime: killTime(sp) },
+    return coreSpotValue(sp, nums, { hours: o.hours, held: o.held, diff: o.diff || boardDiff(), today: o.today, travel: o.travel, weekly: o.weekly || openWeeklies(), killTime: killTime(sp), talismanWeekly: readBountyUpgrades(p).weeklyTalisman },
       { catalog, chalRates: chalRates(), entries, bestiaryBonus: tal.bestiary, talismanLoot: tal.loot, talismanDamage: tal.damage, raidP: d.raidP, expTable: state.expTable, hpTable: state.hpTable, t });
   };
   const scaleArgs = (diff) => { const w = weights(); return { weights: w, model: GOAL_KEYS.some((k) => w[k] > 0) ? poolModel(diff) : null }; };
@@ -181,6 +181,13 @@ export function makeModel(state, derived, now, opts) {
   const planOffers = (board, h, diff) => corePlanOffers(board, h, diff, catalog, { compareElite: readCompareElite(p) });
   // Whether Elite points matter to this character yet (the goal mixer shows their weight): weighed already, an Elite
   // offer or task now, a hunt it logged on an Elite task, or a shop upgrade not bought yet (decision of 2026-12-01).
+  // With the Bounty Talisman for Weekly Tasks: the open weekly tasks' creatures (not Any Creature) among kills
+  // ([{slug}], all of them when not given), which the Talisman applies to; none without the upgrade.
+  const talismanWeekly = (kills) => {
+    if (!readBountyUpgrades(p).weeklyTalisman) return [];
+    const open = openWeeklies().map((w) => w.key).filter((k) => k !== ANY_CREATURE && catalog.bySlug[k]);
+    return kills ? open.filter((k) => kills.some((x) => x.slug === k)) : open;
+  };
   const eliteRelevant = () => {
     const b = bounty(), u = readBountyUpgrades(p);
     return readGoal(p).elite > 0 || (b.active && b.active.elite) || b.offers.some((o) => o.elite) || !u.weeklyTalisman || !u.doubleTokenCap
@@ -211,7 +218,7 @@ export function makeModel(state, derived, now, opts) {
   const plannerCtx = (extra) => Object.assign({ hours: plState.fixedHours, tokensUnknown: !rerollSettings().hasLeft, diff: bounty().difficulty, held: held(), today: today(),
     travel: plState.travel, blocked: plState.noAccess, occupancy: pl.occupancy, world: settings.world }, extra || {});
 
-  return { derived: d, now, sources, settings, bounty, weights, chalRates, slots, minLevelFor, lockedFor, ratingOf, eff, metricsFor, boardDiff, upgrades, tokenCap, eliteRelevant, rerollSettings, offerOdds, offerLog, boardLogged, poolModel, rerollPlan, difficultyCompare,
+  return { derived: d, now, sources, settings, bounty, weights, chalRates, slots, minLevelFor, lockedFor, ratingOf, eff, metricsFor, boardDiff, upgrades, tokenCap, talismanWeekly, eliteRelevant, rerollSettings, offerOdds, offerLog, boardLogged, poolModel, rerollPlan, difficultyCompare,
     boardOffers, weekly, weeklyRows, openWeeklies, weeklyBonus, held, today, todayFactor, spotIndex, spotNums, heldTask, spotValue, plScale, spotScores,
     planOffers, lensCheck, noNumsWhy, planOptions, planChain, plannerCtx, preyAdvice };
 }

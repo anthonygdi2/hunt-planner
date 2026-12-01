@@ -146,10 +146,13 @@ export function createApp({ data, prefs, now, browserLang }) {
   // The loot bonuses stored on a hunt (store/schema.js readBoosts): creatures the catalog knows, the Talisman only when
   // the hunt was on its bounty (task), with its damage and life leech when it has them. None given stores none on, so
   // the hunt reads as base rates.
-  function huntBoosts(b, task) {
-    const v = readBoosts(b || {});
-    const out = { boosted: known(v.boosted) ? v.boosted : null, prey: v.prey.filter((q) => known(q.slug)), talisman: task ? v.talisman : 0 };
-    if (task) ["damage", "leech"].forEach((k) => { if (v[k] > 0) out[k] = v[k]; });
+  // on: the open weekly tasks' creatures killed in it while the Bounty Talisman for Weekly Tasks was bought: the Talisman
+  // applies to them too (stored as talismanOn).
+  function huntBoosts(b, task, on) {
+    const v = readBoosts(b || {}), weekly = (on || []).filter((s) => known(s) && s !== task), tal = !!task || weekly.length > 0;
+    const out = { boosted: known(v.boosted) ? v.boosted : null, prey: v.prey.filter((q) => known(q.slug)), talisman: tal ? v.talisman : 0 };
+    if (tal) ["damage", "leech"].forEach((k) => { if (v[k] > 0) out[k] = v[k]; });
+    if (weekly.length) out.talismanOn = weekly;
     const pd = (v.preyDamage || []).filter((q) => known(q.slug));
     if (pd.length) out.preyDamage = pd;
     return out;
@@ -546,7 +549,7 @@ export function createApp({ data, prefs, now, browserLang }) {
         supplies: preview.supplies != null ? preview.supplies : null, balance: preview.balance != null ? preview.balance : null,
         damage: preview.damage != null ? preview.damage : null, healing: preview.healing != null ? preview.healing : null,
         kills: preview.kills.map((k) => (k.slug ? { slug: k.slug, name: k.name, count: k.count } : { name: k.name, count: k.count })), level: Number(p.level) || null, vocation: p.vocation || VOCATIONS[0],
-        by: { pid, name: p.name ? String(p.name).trim().slice(0, 40) : null }, boosts: huntBoosts(boosts, task), createdAt: iso() };
+        by: { pid, name: p.name ? String(p.name).trim().slice(0, 40) : null }, boosts: huntBoosts(boosts, task, model().talismanWeekly(preview.kills)), createdAt: iso() };
       if (task && (elite == null ? b.active.elite : elite === true)) body.elite = true;
       const raids = {};
       Object.keys(raidsBy || {}).forEach((k) => { const n = parseInt(raidsBy[k], 10); if (n >= 0 && n < 1000) raids[k] = n; });
@@ -577,7 +580,7 @@ export function createApp({ data, prefs, now, browserLang }) {
         const sp = model().spotIndex().spots[patch.spotId];
         if (sp) { body.spotId = sp.id; body.spot = sp.name; }
       }
-      if ("boosts" in patch && patch.boosts) body.boosts = huntBoosts(patch.boosts, body.task);
+      if ("boosts" in patch && patch.boosts) body.boosts = huntBoosts(patch.boosts, body.task, (x.boosts && x.boosts.talismanOn) || []);
       if ("elite" in patch) { if (patch.elite === true && body.task) body.elite = true; else delete body.elite; }
       const prev = state.hunts;
       state.hunts = state.hunts.map((y) => (y.id === id ? readHunt(id, body) : y));

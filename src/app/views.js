@@ -478,9 +478,11 @@ export function logView(draft, model, catalog, advanced, state) {
   let boosts = null;
   if (ok) {
     const b = model.bounty(), active = b.mode === "active" && b.active ? b.active.slug : null, on = (s) => !!s && p.kills.some((k) => k.slug === s);
+    // The Talisman also applies to open weekly creatures killed in it with the Bounty Talisman for Weekly Tasks.
+    const weeklyTal = !!(model.talismanWeekly && model.talismanWeekly(p.kills).length);
     const onBounty = on(active), end = Date.parse(p.end || ""), today = !(end > 0) || serverDay(end) === serverDay(model.now), td = model.today();
     boosts = boostsView(draft.boosts || boostsDraft(today ? { boosted: on(td.boosted) ? td.boosted : null, prey: (td.prey || []).filter((q) => (q.kind === "loot" || q.kind === "damage") && on(q.slug)) } : null,
-      onBounty ? readTalisman(me) : null), p.kills, onBounty);
+      onBounty || weeklyTal ? readTalisman(me) : null), p.kills, onBounty || weeklyTal);
     // Logged on an Elite task (Winter Update 2026): shown when the hunt has the bounty creature; the active bounty's setting until changed.
     boosts.elite = onBounty ? (draft.elite != null ? !!draft.elite : !!b.active.elite) : null;
   }
@@ -497,7 +499,7 @@ export function logView(draft, model, catalog, advanced, state) {
       const H = Number(x.hours) || 0, xp = x.rawXp != null ? x.rawXp : x.xp, open = !!editing && editing === x;
       // A hunt logged before bonuses were recorded shows, on its bounty, the Talisman of the character that logged it.
       const by = x.by && x.by.pid && (state.profiles || {})[x.by.pid];
-      const bv = open ? boostsView(ed.boosts || boostsDraft(x.boosts, x.boosts ? talismanOf(x.boosts) : x.task && by ? readTalisman(by) : null), x.kills, !!x.task) : null;
+      const bv = open ? boostsView(ed.boosts || boostsDraft(x.boosts, x.boosts ? talismanOf(x.boosts) : x.task && by ? readTalisman(by) : null), x.kills, !!x.task || !!(x.boosts && x.boosts.talismanOn)) : null;
       const level = ed.level != null ? ed.level : x.level != null ? String(x.level) : "", lvlOk = level === "" || (/^\d+$/.test(String(level)) && Number(level) > 0 && Number(level) < 10000);
       return { id: x.id, title: dayOf(x) + " · " + spotLabel(x),
         sub: [huntAt(x), t("by {name}", { name: byName(state, x.by) }), t("{amount} exp/h", { amount: H && xp != null ? fmtBig(xp / H) : "–" }), boostedBadge(x, nameOf)].filter(Boolean).join(" · "),

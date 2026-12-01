@@ -1,13 +1,13 @@
 // The compute pipeline (docs/ARCHITECTURE.md): one pure function from the app's state to everything derived from it.
 // Each stage is a core call whose output feeds the next.
 import { VOCATIONS } from "../data/rules.js";
-import { readSources, readGoal, readHuntSources, readTalisman } from "../store/schema.js";
+import { readSources, readGoal, readHuntSources, readTalisman, readBountyUpgrades } from "../store/schema.js";
 import { topPool } from "../core/catalog.js";
 import { raidRate, spotRates, sessionSpot, xpField, deriveRates } from "../core/rates.js";
 import { splitHunts } from "../core/spots.js";
 import { norm, slugify } from "../core/text.js";
 import { pickReference, calibrate, referenceSpots, referenceUse } from "../core/reference.js";
-import { weeklyBonus } from "../core/weekly.js";
+import { weeklyBonus, ANY_CREATURE } from "../core/weekly.js";
 import { weeklyState, openWeeklyTasks } from "./weekly.js";
 import { metrics } from "../core/metrics.js";
 import { pickSpot, effective } from "../core/numbers.js";
@@ -72,7 +72,10 @@ export function compute(state, now) {
   const weights = scoringWeights(readGoal(p)), chalRates = p.chalRates && typeof p.chalRates === "object" ? p.chalRates : {};
   const weeklyXph = weeklyNow.length ? (spot, hours, slug, kills) => weeklyBonus(weeklyNow, spot && spotKph[spot], hours, slug, kills) : null;
   const tal = readTalisman(p);
-  const ctx = (diff) => ({ diff, chalRates, bestiaryBonus: tal.bestiary, talismanLoot: tal.loot, talismanDamage: tal.damage, killTime, hpTable: state.hpTable, raidP: raid.p, spotKph, spotEco, expTable: state.expTable, entries, catalog, weeklyXph });
+  // With the Bounty Talisman for Weekly Tasks its double bestiary also counts on the open weekly creatures killed at a
+  // creature's spot (talismanOn).
+  const talismanOn = readBountyUpgrades(p).weeklyTalisman ? weeklyNow.map((w) => w.key).filter((k) => k !== ANY_CREATURE) : [];
+  const ctx = (diff) => ({ diff, chalRates, talismanOn, bestiaryBonus: tal.bestiary, talismanLoot: tal.loot, talismanDamage: tal.damage, killTime, hpTable: state.hpTable, raidP: raid.p, spotKph, spotEco, expTable: state.expTable, entries, catalog, weeklyXph });
   const diffFor = (c) => (difficulty !== "all" ? difficulty : topPool(c));
   const choose = (c, spots, pin) => { const d = diffFor(c); return pickSpot(spots, pin, { metricFor: (x) => metrics(c, x, ctx(d)), weights }); };
 

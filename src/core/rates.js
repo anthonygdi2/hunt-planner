@@ -36,7 +36,7 @@ export function huntLootBonus(x, catalog, expTable) {
   const kills = {}, chances = {};
   x.kills.forEach((k) => { const key = catalog.killKey(k); kills[key] = (kills[key] || 0) + (k.count || 0); });
   (Array.isArray(b.prey) ? b.prey : []).forEach((p) => { if (p && p.slug && p.pct > 0) chances[p.slug] = (chances[p.slug] || 0) + Number(p.pct); });
-  if (b.talisman > 0 && x.task) chances[x.task] = (chances[x.task] || 0) + Number(b.talisman);
+  if (b.talisman > 0) talismanSlugs(x).forEach((s) => { chances[s] = (chances[s] || 0) + Number(b.talisman); });
   const m = lootMult(expShares(kills, expTable), b.boosted || null, chances);
   return m > 1 ? x.loot * (1 - 1 / m) : 0;
 }
@@ -47,12 +47,19 @@ export function huntLootBonus(x, catalog, expTable) {
 export function huntKillMult(x, catalog, expTable, killTime, hpTable) {
   const b = x.boosts, bonuses = {};
   if (!b || typeof b !== "object" || !Array.isArray(x.kills)) return 1;
-  if (b.damage > 0 && x.task) bonuses[x.task] = Number(b.damage);
+  if (b.damage > 0) talismanSlugs(x).forEach((s) => { bonuses[s] = Number(b.damage); });
   (Array.isArray(b.preyDamage) ? b.preyDamage : []).forEach((p) => { if (p && p.slug && p.pct > 0) bonuses[p.slug] = (bonuses[p.slug] || 0) + Number(p.pct); });
   if (!Object.keys(bonuses).length) return 1;
   const kills = {};
   x.kills.forEach((k) => { const key = catalog.killKey(k); kills[key] = (kills[key] || 0) + (k.count || 0); });
   return killMult(hpShares(kills, hpTable, expTable), bonuses, killTime);
+}
+// The creatures a hunt's recorded Talisman applied to: its bounty creature, and the open weekly tasks' creatures it
+// recorded (boosts.talismanOn, with the Bounty Talisman for Weekly Tasks), each once.
+function talismanSlugs(x) {
+  const out = x.task ? [x.task] : [];
+  ((x.boosts && x.boosts.talismanOn) || []).forEach((s) => { if (out.indexOf(s) === -1) out.push(s); });
+  return out;
 }
 // A hunt logged on a bounty before boosts were recorded: its loot includes the Talisman's, and nothing says how much.
 const talismanIn = (x) => !!x.task && !(x.boosts && typeof x.boosts === "object");

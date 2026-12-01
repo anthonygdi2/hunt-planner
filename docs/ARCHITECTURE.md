@@ -250,6 +250,14 @@ The facts and open questions are in `docs/WINTER_2026_UPDATE.md`. Each slice wri
 - State: `profiles/{pid}.compareElite` (boolean, false unless stored true). Action: `setCompareElite(on)`. Model: `planOptions` passes it; `goalMixView(goal, showElite)` shows the Elite points row when the weight is above 0, the character has an Elite offer or task or an Elite hunt, or a shop upgrade isn't bought yet (decision of 2026-12-01).
 - View models: `bountyView().compareElite`; a step whose offer's Elite setting differs from the board says so (“Pick B with Elite on”, `bounty` line), and its Why? ends with `eliteWhy`.
 
+**S7 The weekly Talisman** (with `bountyUpgrades.weeklyTalisman`; nothing changes without it)
+
+- Core (`core/plan.js`): `spotValue(..., opts.talismanWeekly)`: the Talisman's more loot, damage and double bestiary also count on each open weekly task's creature at the spot (not Any Creature, which isn't a creature), each for the share of the session its kills left last, like the held creature. A creature that is both the held bounty and a weekly task gets it once (open question 6). Damage: each weekly creature adds its own `killMult` gain to the held one's.
+- Core (`core/metrics.js`): `ctx.talismanOn` (the open weekly creatures): the double-bestiary chance also counts on those among the others killed at a creature's spot. The creature's own metrics already take the Talisman as its bounty.
+- State, hunts: `boosts.talismanOn [slug]`: the open weekly creatures killed in a hunt logged with the upgrade; the hunt's `boosts.talisman`, `damage` and `leech` then also apply to them (stored when the hunt has the bounty creature or any of these). Older hunts have none. `readBoosts` keeps it; `huntLootBonus` and `huntKillMult` (`core/rates.js`) take the Talisman out of each of them, as of the bounty creature, so their numbers stay base rates.
+- Model: `model.talismanWeekly(kills?)` (the open weekly creatures, or those among a hunt's kills; none without the upgrade); `saveHunt` stores them as `talismanOn`. The Log screen's Talisman fields show when the hunt has the bounty creature or one of them.
+- Weekly tasks count in the plan only in Advanced mode (`compute`'s `weeklyNow`) and wherever the model passes `openWeeklies()`; the Talisman follows them.
+
 ## Decisions
 
 Dated so later sessions know what's settled.

@@ -179,6 +179,10 @@ export function readBoosts(v) {
   const dp = PREY.damage, pd = (Array.isArray(v.preyDamage) ? v.preyDamage : []).filter((q) => q && slug(q.slug)).slice(0, PREY_SLOTS)
     .map((q) => ({ slug: slug(q.slug), pct: Math.min(dp.hi, Math.max(dp.lo, Math.round(Number(q.pct)) || dp.lo)) }));
   if (pd.length) out.preyDamage = pd;
+  // The open weekly tasks' creatures killed in it while the Bounty Talisman for Weekly Tasks was bought (Winter Update
+  // 2026): the Talisman's percents above applied to them too. Present only when there are any.
+  const on = (Array.isArray(v.talismanOn) ? v.talismanOn : []).map(slug).filter(Boolean).slice(0, 9);
+  if (on.length) out.talismanOn = on;
   return out;
 }
 export function readHunts(docs) {

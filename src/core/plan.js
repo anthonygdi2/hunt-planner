@@ -66,7 +66,10 @@ export function heldTask(held, diff, ctx) {
 // creatures that die here, and the Talisman's damage on the held creature while the bounty lasts (not when the spot's
 // own hunts include some on that bounty logged before bonuses were recorded). killBonus is what they add, as a fraction.
 // nums: spotNumbers(sp). opts: {hours, held, diff, today, travel (spot id → the character's minutes), weekly (open
-// weeklies), killTime (the share of a hunt here spent killing; null for the default)}. ctx: {catalog, chalRates,
+// weeklies), killTime (the share of a hunt here spent killing; null for the default), talismanWeekly (the Bounty
+// Talisman for Weekly Tasks is bought: its loot, damage and double bestiary also count on each open weekly task's
+// creature, not Any Creature, for the share of the session its kills last; once on a creature that is also the held
+// one, open question 6)}. ctx: {catalog, chalRates,
 // entries, bestiaryBonus, talismanLoot, talismanDamage, raidP, expTable, hpTable (slug → hit points: each creature's
 // share of the killing, for the damage bonuses)}.
 export function spotValue(sp, nums, opts, ctx) {
@@ -83,12 +86,22 @@ export function spotValue(sp, nums, opts, ctx) {
     dmgNotes.push(t("{creature} prey +{pct}% damage", { creature: ctx.catalog.bySlug[p.slug] ? ctx.catalog.bySlug[p.slug].name : p.slug, pct: p.pct }));
   });
   const kmPrey = killMult(share, dmg, opts.killTime), td = Number(ctx.talismanDamage) || 0;
+  // The Talisman's open weekly creatures here (with the weekly upgrade): kills left, the held creature counted once.
+  const tWeekly = !opts.talismanWeekly ? [] : (opts.weekly || []).filter((w) => w.key !== ANY_CREATURE && nums.kph[w.key] > 0 && w.rem > 0 && !(held && held.slug === w.key))
+    .map((w) => ({ slug: w.key, left: w.rem }));
+  // The share of the hunting time a task on this creature lasts, at k kills/h: all of it, unless the session finishes it.
+  const onFor = (k, left) => (rate || !(k * Hh > 0) ? 1 : Math.min(1, left / (k * Hh)));
   let km = kmPrey;
   if (td > 0 && held && held.left > 0 && nums.kph[held.slug] > 0 && !(nums.src === "own" && (nums.tasks || []).indexOf(held.slug) !== -1)) {
     const both = Object.assign({}, dmg, { [held.slug]: (dmg[held.slug] || 0) + td }), kmAll = killMult(share, both, opts.killTime), hk = nums.kph[held.slug] * kmAll;
     // Only for the share of the hunting time the bounty is still on.
-    km = kmPrey + (kmAll - kmPrey) * (rate || !(hk * Hh > 0) ? 1 : Math.min(1, held.left / (hk * Hh)));
+    km = kmPrey + (kmAll - kmPrey) * onFor(hk, held.left);
   }
+  // Each weekly creature's damage adds its own gain, for the share of the time its kills last.
+  if (td > 0) tWeekly.forEach((w) => {
+    const kw = killMult(share, Object.assign({}, dmg, { [w.slug]: (dmg[w.slug] || 0) + td }), opts.killTime);
+    km += (kw - kmPrey) * onFor(nums.kph[w.slug] * kw, w.left);
+  });
   if (km > 1) {
     const kph = {};
     Object.keys(nums.kph).forEach((k) => { kph[k] = nums.kph[k] * km; });
@@ -123,6 +136,15 @@ export function spotValue(sp, nums, opts, ctx) {
       v.talismanLoot = nums.lph * (expShares(nums.kph, ctx.expTable)[held.slug] || 0) * boost * tl / 100 * on * Hh / H;
     }
   }
+  // The Talisman's more loot on the open weekly creatures (weekly upgrade), while each one's kills last.
+  const tlw = Number(ctx.talismanLoot) || 0;
+  if (tWeekly.length && tlw > 0 && nums.pph != null && nums.lph > 0) {
+    const es = expShares(nums.kph, ctx.expTable);
+    tWeekly.forEach((w) => {
+      const boost = opts.today && opts.today.boosted === w.slug ? BOOSTED_LOOT_MULT : 1;
+      v.talismanLoot += nums.lph * (es[w.slug] || 0) * boost * tlw / 100 * onFor(nums.kph[w.slug], w.left) * Hh / H;
+    });
+  }
   (opts.weekly || []).forEach((w) => {
     const k = w.key === ANY_CREATURE ? allKph(nums.kph) : nums.kph[w.key];
     if (!(k > 0)) return;
@@ -131,14 +153,16 @@ export function spotValue(sp, nums, opts, ctx) {
     v.weekly.push({ key: w.key, name: w.name, kph: k, kills: rate ? null : Math.min(w.rem, k * Hh), left: w.rem, exp: w.exp * f });
   });
   // Charm as metrics counts it for every creature at a spot (a typed bestiary count: each kill left is worth points ÷
-  // kills left, capped at finishing it in the hunting time); the Talisman's double bestiary only for the held creature.
+  // kills left, capped at finishing it in the hunting time); the Talisman's double bestiary only for the held creature
+  // (and the open weekly ones with the weekly upgrade).
   let charm = 0;
   const bonus = Number(ctx.bestiaryBonus) || 0, raidP = ctx.raidP;
   Object.keys(nums.kph).forEach((key) => {
     const o = ctx.catalog.bySlug[key];
     if (!o) return;
     const k = nums.kph[key], rec = ctx.entries[key] || {}, b = bestiaryOf(o);
-    charm += bestiaryRate(o, rec, k * (held && key === held.slug ? 1 + bonus / 100 : 1), rate ? 1 : Hh);
+    const tal = (held && key === held.slug) || tWeekly.some((w) => w.slug === key);
+    charm += bestiaryRate(o, rec, k * (tal ? 1 + bonus / 100 : 1), rate ? 1 : Hh);
     if (!rec.wardenDone && !o.r && raidP > 0) charm += k * raidP * (rec.bestiaryDone ? RAID.wardenShareDone : RAID.wardenShare) * b.warden;
   });
   v.m = { xp: v.parts.hunt + v.parts.today + v.parts.held + v.parts.weekly, profit: nums.pph != null ? nums.pph * Hh / H + v.lootBonus + v.talismanLoot : null,

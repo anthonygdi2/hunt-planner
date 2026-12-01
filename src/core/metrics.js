@@ -93,6 +93,8 @@ const wardenShare = (entry) => (entry.bestiaryDone ? RAID.wardenShareDone : RAID
 //   hpTable     slug -> hit points, for the creature's share of the killing at its spot (hpShares)
 //   catalog     makeCatalog(...), for those other creatures' classes and rarity
 //   weeklyXph   (spot, hours, slug, kills) → weekly reward share per hour, or null when there are no weekly tasks
+//   talismanOn  slugs the Talisman's double bestiary also counts on among the others killed at its spot (the open weekly
+//               creatures, with the Bounty Talisman for Weekly Tasks)
 // Returns {hours, rewardXph, weeklyXph, xp, profit, talismanLoot, killBonus? (what the Talisman's damage adds to the
 // kill rate, as a fraction, when it does), bestiaryCharm?, wardenCharm?, otherCharm?, charm, bounty}; a metric is null
 // when its numbers are missing.
@@ -136,7 +138,7 @@ export function metrics(c, rec, ctx) {
       const o = key !== c.slug && ctx.catalog.bySlug[key];
       if (!o) return;
       const ok = sk[key], orec = (ctx.entries && ctx.entries[key]) || {}, ob = bestiaryOf(o);
-      others += bestiaryRate(o, orec, ok, 1);
+      others += bestiaryRate(o, orec, ok * ((ctx.talismanOn || []).indexOf(key) !== -1 ? 1 + bonus / 100 : 1), 1);
       if (!orec.wardenDone && !o.r && raidP > 0) others += ok * raidP * wardenShare(orec) * ob.warden;
     });
     m.otherCharm = others;
